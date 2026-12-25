@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://mirhassan123xyz-cell.github.io/gbhs-jahan-khan-ai-digital-library/sitemap.xml
