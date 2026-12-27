@@ -450,6 +450,12 @@ img,video,iframe,canvas{max-width:100%}
   .backup-actions .btn{font-size:12.5px}
   .auto-toggle{min-width:90px}
 }
+
+/* Chatbot word highlight (smooth) + Chat Clear button */
+.chat-word{border-radius:4px;transition:background-color .18s ease}
+.chat-word.active{background:#ffe082;box-shadow:0 0 0 2px #ffe082}
+.chat-reply-voice .chat-clear-btn{color:#b3261e}
+@media (prefers-reduced-motion:reduce){.chat-word{transition:none}}
 </style>
 </head>
 <body>
@@ -1382,12 +1388,11 @@ let chatLiveThreads={},chatRecognition=null,chatRecording=false,chatToggleTalk=f
 let chatVoiceReply=true,chatEntrySeq=0,chatVoiceAudio=null,chatVoicePlayBtn=null;
 let chatTts={token:0,btn:null,label:'',uid:null,mode:''};
 let chatOnlineAudio=null;
-let chatEdgeSockets=[];
 const CHAT_STOP=new Set(('the a an is are was were what why how when where which who whom whose do does did can could should would please tell me about of in on at to for and or with from by it its this that these those i you he she we they my your his her our their am be been being have has had will shall may might there here any some all each kya hai hain tha thi thay ka ki ke ko mein me se par per aur ya bhi nahi nahin mujhe muje aap ap tum ye yeh wo woh is us in un kaun kab kahan kaha kyun kyu kaise kesay kitna kitni batao bataein batayen samjhao کیا ہے ہیں تھا تھی تھے کا کی کے کو میں سے پر اور یا بھی نہیں مجھے آپ تم یہ وہ اس کون کب کہاں کیوں کیسے کتنا بتاؤ بتائیں سمجھاؤ ڇا آهي آهن هو هئي جو جي جا کي ۾ کان تي ۽ يا به نه مون اوهان تون هي ڪير ڪڏهن ڪٿي ڇو ڪيئن ڪيترو ٻڌايو سمجهايو').split(/\s+/));
 function chatStrings(lang){
- if(lang==='sd')return{heading:'چيٽ بوٽ کان سوال پڇو',help:'ٽائيپ ڪري سوال پڇو ته جواب ٽائيپ ۾ ملندو. يا مائڪ دٻايو، ڳالهايو، Stop دٻايو — ٽيڪسٽ ڏسي ٺيڪ ڪريو، پوءِ Send دٻايو ته ٽيڪسٽ چيٽ ۾ پيسٽ ٿي ويندو ۽ جواب آواز ۾ به ٻڌايو ويندو. جواب هن ٽاپڪ جي اپلوڊ ٿيل JSON فائل مان ملندو.',placeholder:'Message…',micHint:'مائڪ دٻايو، ڳالهايو، Stop دٻايو — پوءِ Send سان ٽيڪسٽ چيٽ ۾ ويندو',listening:'🎙️ رڪارڊنگ هلي رهي آهي… بند ڪرڻ لاءِ Stop (⏹) دٻايو',recPlaceholder:'ڳالهايو… توهان جو آواز هتي لکيو ويندو',tapStop:'🎙️ رڪارڊنگ هلي رهي آهي… بند ڪرڻ لاءِ Stop (⏹) دٻايو',speaking:'🔊 جواب ٻڌايو پيو وڃي… بند ڪرڻ لاءِ Stop دٻايو',noVoice:'هن برائوزر ۾ آواز ٻڌڻ جي سهولت ناهي. Chrome ۾ کوليو، يا ٽائيپ ڪري سوال پڇو.',micDenied:'مائڪ جي اجازت نه ملي. برائوزر ۾ مائڪ Allow ڪريو، يا ٽائيپ ڪري سوال پڇو.',noSpeech:'آواز ٻڌڻ ۾ نه آيو. مائڪ دٻائي ٻيهر ڳالهايو، يا ٽائيپ ڪري سوال پڇو.',voiceFail:'آواز سمجهه ۾ نه آيو. ٻيهر ڳالهايو يا ٽائيپ ڪري سوال پڇو.',noSpeechOut:'هي ڊوائيس جواب آواز ۾ ٻڌائي نه سگهي؛ جواب مٿي ٽائيپ ۾ ڏنو ويو آهي.',noFileNotice:'هن ٽاپڪ جي چيٽ JSON فائل اڃا اپلوڊ ناهي ٿي. هيٺ ٽائيپ يا آواز سان سوال موڪلي سگهو ٿا — جواب استاد جي لائبريري ۾ چيٽ فائل اپلوڊ ڪرڻ کان پوءِ ملندو.',noFileAnswer:'هن ٽاپڪ جي چيٽ JSON فائل اڃا اپلوڊ ناهي ٿي، تنهن ڪري مان ان مان جواب نٿو ڏئي سگهان. مهرباني ڪري استاد کي چئو ته لائبريري ۾ چيٽ فائل اپلوڊ ڪري.',replyVoiceOn:'🔊 جواب آواز ۾: آن',replyVoiceOff:'🔇 جواب آواز ۾: آف',listen:'ٻڌو',stopListen:'روڪيو',voiceAuto:'آواز: آٽو (سڀ کان قدرتي)',voiceNoText:'آواز چيٽ ۾ موڪليو ويو آهي، پر لفظ لکجي نه سگهيا. ٽائيپ ڪري سوال پڇو يا ٻيهر ڳالهايو.',stopping:'⏹ رڪارڊنگ بند ٿي رهي آهي…',stoppedSend:'⏹ رڪارڊنگ بند ٿي وئي. هاڻي Send (➤) دٻايو — ٽيڪسٽ چيٽ ۾ پيسٽ ٿي ويندو.',saved:'محفوظ ٿيل چيٽ',chips:'سوال تي ٽيپ ڪريو، يا پنهنجو سوال پڇو:'};
- if(lang==='ur')return{heading:'Chatbot se sawal poochhein',help:'Type karke sawal poochhein to jawab type mein milega. Ya mic dabayein, bolein, Stop dabayein — Roman Urdu text dekh kar theek karein, phir Send dabayein to text chat mein paste ho jayega aur jawab voice mein bhi sunaya jayega. Science ke alfaaz ki spelling lehja alag ho tab bhi khud theek ho jati hai, jaise Mechanics. Jawab isi topic ki uploaded JSON file se milega, aur neeche wale option se jawab voice mein suna ja sakta hai. Voice khud sab se natural wali chuni jati hai, aur sunte waqt Stop button se awaaz band ki ja sakti hai.',placeholder:'Message likhein…',micHint:'Mic dabayein, bolein, Stop dabayein — phir Send se Roman Urdu text chat mein jayega',listening:'🎙️ Recording ho rahi hai… khatam karne ke liye Stop (⏹) dabayein',recPlaceholder:'Boliye… aap ki awaaz Roman Urdu text mein yahan likhi jayegi',tapStop:'🎙️ Recording chal rahi hai… khatam karne ke liye Stop (⏹) dabayein',speaking:'🔊 Jawab sunaya ja raha hai… rokne ke liye Stop dabayein',noVoice:'Is browser mein voice sunne ki sahulat nahi hai. Chrome mein kholein, ya type karke sawal poochhein.',micDenied:'Mic ki ijazat nahi mili. Browser mein mic Allow karein, ya type karke sawal poochhein.',noSpeech:'Awaaz sunai nahi di. Mic dabaa kar dobara bolein, ya type karke sawal poochhein.',voiceFail:'Voice samajh nahi aayi. Dobara bolein ya type karke sawal poochhein.',noSpeechOut:'Ye device jawab voice mein nahi suna saka; jawab upar type mein diya gaya hai.',noFileNotice:'Is topic ki chat JSON file abhi upload nahi hui. Neeche type ya voice se sawal bhej sakte hain — jawab teacher ke Library mein chat file upload karne ke baad milega.',noFileAnswer:'Is topic ki chat JSON file abhi upload nahi hui, is liye main us se jawab nahi de sakta. Teacher se kahein ke Library mein chat file upload karein.',replyVoiceOn:'🔊 Jawab voice mein: ON',replyVoiceOff:'🔇 Jawab voice mein: OFF',listen:'Sunein',stopListen:'Rokein',voiceAuto:'Voice: Auto (sab se natural)',voiceNoText:'Voice chat mein send ho gayi hai, lekin alfaaz text mein nahi badle. Type karke sawal poochhein ya dobara bolein.',stopping:'⏹ Recording ruk rahi hai…',stoppedSend:'⏹ Recording ruk gayi. Ab Send (➤) dabayein — Roman Urdu text chat mein paste ho jayega. Koi lafz galat ho to pehle theek kar lein.',saved:'Saved Chat',chips:'Sawal par tap karein, ya apna sawal poochhein:'};
- return{heading:'Ask the chatbot',help:'Type a question to get a typed answer. Or tap the mic, speak, tap Stop — review or fix the Roman Urdu text, then tap Send to paste it into the chat and hear the answer spoken aloud. Science words are corrected to the right spelling even if the pronunciation differs, e.g. Mechanics. Answers come from this topic\u2019s uploaded JSON file, and the option below can speak the answer aloud. The most natural voice on this device is chosen automatically, and the Stop button stops it while listening.',placeholder:'Message',micHint:'Tap the mic, speak, tap Stop — then Send pastes Roman Urdu text into the chat',listening:'🎙️ Recording… tap Stop (⏹) to finish',recPlaceholder:'Speak… your voice will be written here in Roman Urdu text',tapStop:'🎙️ Recording… tap Stop (⏹) to finish',speaking:'🔊 Speaking the answer… tap Stop to stop it',noVoice:'Voice input is not available in this browser. Please open in Chrome, or type your question.',micDenied:'Microphone permission was not given. Allow the mic in the browser, or type your question.',noSpeech:'No voice was heard. Tap the mic and speak again, or type your question.',voiceFail:'Voice could not be understood. Please speak again or type your question.',noSpeechOut:'This device could not speak the answer; the typed answer is shown above.',noFileNotice:'No chat JSON file is uploaded for this topic yet. You can still type or speak below — answers will start after the teacher uploads the chat file.',noFileAnswer:'This topic’s chat JSON file is not uploaded yet, so I cannot answer from it. Please ask the teacher to upload the chat file in Add Library.',replyVoiceOn:'🔊 Answer in voice: ON',replyVoiceOff:'🔇 Answer in voice: OFF',listen:'Listen',stopListen:'Stop',voiceAuto:'Voice: Auto (most natural)',voiceNoText:'Your voice message was sent, but the words could not be written as text. Please type your question or speak again.',stopping:'⏹ Stopping recording…',stoppedSend:'⏹ Recording stopped. Tap Send (➤) to paste the Roman Urdu text into the chat. Fix any wrong word first if needed.',saved:'Saved chat',chips:'Tap a question, or ask your own:'};
+ if(lang==='sd')return{heading:'چيٽ بوٽ کان سوال پڇو',help:'ٽائيپ ڪري سوال پڇو ته جواب ٽائيپ ۾ ملندو. يا مائڪ دٻايو، ڳالهايو، Stop دٻايو — ٽيڪسٽ ڏسي ٺيڪ ڪريو، پوءِ Send دٻايو ته ٽيڪسٽ چيٽ ۾ پيسٽ ٿي ويندو ۽ جواب آواز ۾ به ٻڌايو ويندو. جواب هن ٽاپڪ جي اپلوڊ ٿيل JSON فائل مان ملندو.',placeholder:'Message…',micHint:'مائڪ دٻايو، ڳالهايو، Stop دٻايو — پوءِ Send سان ٽيڪسٽ چيٽ ۾ ويندو',listening:'🎙️ رڪارڊنگ هلي رهي آهي… بند ڪرڻ لاءِ Stop (⏹) دٻايو',recPlaceholder:'ڳالهايو… توهان جو آواز هتي لکيو ويندو',tapStop:'🎙️ رڪارڊنگ هلي رهي آهي… بند ڪرڻ لاءِ Stop (⏹) دٻايو',speaking:'🔊 جواب ٻڌايو پيو وڃي… بند ڪرڻ لاءِ Stop دٻايو',noVoice:'هن برائوزر ۾ آواز ٻڌڻ جي سهولت ناهي. Chrome ۾ کوليو، يا ٽائيپ ڪري سوال پڇو.',micDenied:'مائڪ جي اجازت نه ملي. برائوزر ۾ مائڪ Allow ڪريو، يا ٽائيپ ڪري سوال پڇو.',noSpeech:'آواز ٻڌڻ ۾ نه آيو. مائڪ دٻائي ٻيهر ڳالهايو، يا ٽائيپ ڪري سوال پڇو.',voiceFail:'آواز سمجهه ۾ نه آيو. ٻيهر ڳالهايو يا ٽائيپ ڪري سوال پڇو.',noSpeechOut:'هي ڊوائيس جواب آواز ۾ ٻڌائي نه سگهي؛ جواب مٿي ٽائيپ ۾ ڏنو ويو آهي.',noFileNotice:'هن ٽاپڪ جي چيٽ JSON فائل اڃا اپلوڊ ناهي ٿي. هيٺ ٽائيپ يا آواز سان سوال موڪلي سگهو ٿا — جواب استاد جي لائبريري ۾ چيٽ فائل اپلوڊ ڪرڻ کان پوءِ ملندو.',noFileAnswer:'هن ٽاپڪ جي چيٽ JSON فائل اڃا اپلوڊ ناهي ٿي، تنهن ڪري مان ان مان جواب نٿو ڏئي سگهان. مهرباني ڪري استاد کي چئو ته لائبريري ۾ چيٽ فائل اپلوڊ ڪري.',replyVoiceOn:'🔊 جواب آواز ۾: آن',replyVoiceOff:'🔇 جواب آواز ۾: آف',clearChat:'🗑 چيٽ صاف ڪريو',clearConfirm:'چيٽ صاف ڪري ڇڏيان؟ رڳو هيءَ ڳالهه ٻولهه صاف ٿيندي، لائبريري جو مواد نه.',cleared:'چيٽ صاف ٿي وئي. نئون سوال پڇو.',tapListen:'آواز لاءِ مٿي جواب تي ٻڌو (Listen) دٻايو.',listen:'ٻڌو',stopListen:'روڪيو',voiceAuto:'آواز: آٽو (سڀ کان قدرتي)',voiceNoText:'آواز چيٽ ۾ موڪليو ويو آهي، پر لفظ لکجي نه سگهيا. ٽائيپ ڪري سوال پڇو يا ٻيهر ڳالهايو.',stopping:'⏹ رڪارڊنگ بند ٿي رهي آهي…',stoppedSend:'⏹ رڪارڊنگ بند ٿي وئي. هاڻي Send (➤) دٻايو — ٽيڪسٽ چيٽ ۾ پيسٽ ٿي ويندو.',saved:'محفوظ ٿيل چيٽ',chips:'سوال تي ٽيپ ڪريو، يا پنهنجو سوال پڇو:'};
+ if(lang==='ur')return{heading:'Chatbot se sawal poochhein',help:'Type karke sawal poochhein to jawab type mein milega. Ya mic dabayein, bolein, Stop dabayein — Roman Urdu text dekh kar theek karein, phir Send dabayein to text chat mein paste ho jayega aur jawab voice mein bhi sunaya jayega. Science ke alfaaz ki spelling lehja alag ho tab bhi khud theek ho jati hai, jaise Mechanics. Jawab isi topic ki uploaded JSON file se milega, aur neeche wale option se jawab voice mein suna ja sakta hai. Voice khud sab se natural wali chuni jati hai, aur sunte waqt Stop button se awaaz band ki ja sakti hai.',placeholder:'Message likhein…',micHint:'Mic dabayein, bolein, Stop dabayein — phir Send se Roman Urdu text chat mein jayega',listening:'🎙️ Recording ho rahi hai… khatam karne ke liye Stop (⏹) dabayein',recPlaceholder:'Boliye… aap ki awaaz Roman Urdu text mein yahan likhi jayegi',tapStop:'🎙️ Recording chal rahi hai… khatam karne ke liye Stop (⏹) dabayein',speaking:'🔊 Jawab sunaya ja raha hai… rokne ke liye Stop dabayein',noVoice:'Is browser mein voice sunne ki sahulat nahi hai. Chrome mein kholein, ya type karke sawal poochhein.',micDenied:'Mic ki ijazat nahi mili. Browser mein mic Allow karein, ya type karke sawal poochhein.',noSpeech:'Awaaz sunai nahi di. Mic dabaa kar dobara bolein, ya type karke sawal poochhein.',voiceFail:'Voice samajh nahi aayi. Dobara bolein ya type karke sawal poochhein.',noSpeechOut:'Ye device jawab voice mein nahi suna saka; jawab upar type mein diya gaya hai.',noFileNotice:'Is topic ki chat JSON file abhi upload nahi hui. Neeche type ya voice se sawal bhej sakte hain — jawab teacher ke Library mein chat file upload karne ke baad milega.',noFileAnswer:'Is topic ki chat JSON file abhi upload nahi hui, is liye main us se jawab nahi de sakta. Teacher se kahein ke Library mein chat file upload karein.',replyVoiceOn:'🔊 Jawab voice mein: ON',replyVoiceOff:'🔇 Jawab voice mein: OFF',clearChat:'🗑 Chat Clear',clearConfirm:'Chat clear kar dein? Sirf ye guftagu saaf hogi, library ka data nahi.',cleared:'Chat clear ho gayi. Naya sawal poochhein.',tapListen:'Awaaz ke liye upar jawab par Listen dabayein.',listen:'Sunein',stopListen:'Rokein',voiceAuto:'Voice: Auto (sab se natural)',voiceNoText:'Voice chat mein send ho gayi hai, lekin alfaaz text mein nahi badle. Type karke sawal poochhein ya dobara bolein.',stopping:'⏹ Recording ruk rahi hai…',stoppedSend:'⏹ Recording ruk gayi. Ab Send (➤) dabayein — Roman Urdu text chat mein paste ho jayega. Koi lafz galat ho to pehle theek kar lein.',saved:'Saved Chat',chips:'Sawal par tap karein, ya apna sawal poochhein:'};
+ return{heading:'Ask the chatbot',help:'Type a question to get a typed answer. Or tap the mic, speak, tap Stop — review or fix the Roman Urdu text, then tap Send to paste it into the chat and hear the answer spoken aloud. Science words are corrected to the right spelling even if the pronunciation differs, e.g. Mechanics. Answers come from this topic\u2019s uploaded JSON file, and the option below can speak the answer aloud. The most natural voice on this device is chosen automatically, and the Stop button stops it while listening.',placeholder:'Message',micHint:'Tap the mic, speak, tap Stop — then Send pastes Roman Urdu text into the chat',listening:'🎙️ Recording… tap Stop (⏹) to finish',recPlaceholder:'Speak… your voice will be written here in Roman Urdu text',tapStop:'🎙️ Recording… tap Stop (⏹) to finish',speaking:'🔊 Speaking the answer… tap Stop to stop it',noVoice:'Voice input is not available in this browser. Please open in Chrome, or type your question.',micDenied:'Microphone permission was not given. Allow the mic in the browser, or type your question.',noSpeech:'No voice was heard. Tap the mic and speak again, or type your question.',voiceFail:'Voice could not be understood. Please speak again or type your question.',noSpeechOut:'This device could not speak the answer; the typed answer is shown above.',noFileNotice:'No chat JSON file is uploaded for this topic yet. You can still type or speak below — answers will start after the teacher uploads the chat file.',noFileAnswer:'This topic’s chat JSON file is not uploaded yet, so I cannot answer from it. Please ask the teacher to upload the chat file in Add Library.',replyVoiceOn:'🔊 Answer in voice: ON',replyVoiceOff:'🔇 Answer in voice: OFF',clearChat:'🗑 Clear Chat',clearConfirm:'Clear this chat? Only this conversation will be removed, not the library data.',cleared:'Chat cleared. Ask a new question.',tapListen:'Tap Listen on the answer above to hear it.',listen:'Listen',stopListen:'Stop',voiceAuto:'Voice: Auto (most natural)',voiceNoText:'Your voice message was sent, but the words could not be written as text. Please type your question or speak again.',stopping:'⏹ Stopping recording…',stoppedSend:'⏹ Recording stopped. Tap Send (➤) to paste the Roman Urdu text into the chat. Fix any wrong word first if needed.',saved:'Saved chat',chips:'Tap a question, or ask your own:'};
 }
 function chatNormText(s){return String(s||'').toLowerCase().replace(/[\u064b-\u0652\u0670]/g,'').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/ة/g,'ہ').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim()}
 function chatTokens(s){return [...new Set(chatNormText(s).split(' ').filter(t=>t&&(t.length>1||/\d/.test(t))&&!CHAT_STOP.has(t)))]}
@@ -2113,7 +2118,14 @@ function chatTtsResetUi(){
 }
 let chatAudioEl=null,chatAudioUnlocked=false;
 function chatSharedAudio(){
- if(!chatAudioEl){chatAudioEl=new Audio();chatAudioEl.preload='auto';try{chatAudioEl.setAttribute('playsinline','')}catch(e){}}
+ if(!chatAudioEl){chatAudioEl=new Audio();chatAudioEl.preload='auto';
+  // ASAL WAJAH jo awaaz rok rahi thi: Google ki natural voice wali
+  // service website ka address (Referer) dekh kar 404 de deti hai —
+  // live site/app se har Listen par audio error ho jata tha, button
+  // Rokein ho kar band ho jata tha aur awaaz kabhi aati hi nahi thi
+  // (check kiya gaya: address ke saath 404, baghair address ke 200
+  // aur saaf mp3). Is liye player website ka address bhejta hi nahi.
+  try{chatAudioEl.referrerPolicy='no-referrer';chatAudioEl.setAttribute('referrerpolicy','no-referrer');chatAudioEl.setAttribute('playsinline','')}catch(e){}}
  return chatAudioEl;
 }
 // App ke andar (WebView) aur browser mein awaaz sirf user ke tap par
@@ -2127,7 +2139,7 @@ function chatUnlockAudio(){
  try{
   let a=chatSharedAudio();a.muted=false;a.volume=1;
   if(!chatAudioUnlocked){
-   a.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+   a.src='data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
    let pr=a.play();
    if(pr&&pr.then)pr.then(function(){chatAudioUnlocked=true}).catch(function(){});
    else chatAudioUnlocked=true;
@@ -2139,7 +2151,7 @@ function chatStopSpeaking(statusText){
  chatTts.token++;speechActive=false;
  if(chatAudioEl){try{chatAudioEl.pause()}catch(e){}chatAudioEl.onplaying=null;chatAudioEl.onended=null;chatAudioEl.onerror=null}
  chatOnlineAudio=null;
- chatEdgeSockets.slice().forEach(function(ws){try{ws.close()}catch(e){}});chatEdgeSockets.length=0;
+ chatHlClear();
  try{if(window.speechSynthesis)window.speechSynthesis.cancel()}catch(e){}
  chatTtsResetUi();
  if(statusText!==undefined)chatSetStatus(statusText);
@@ -2148,7 +2160,7 @@ function chatStopSpeaking(statusText){
 // Android Chrome does not cut off long answers). The Stop button and a
 // red Stop state on the tapped button appear immediately, before the
 // first word, so listening can always be stopped.
-function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary){
+function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary,onProgress){
  let S=chatStrings(lang);
  cleanupSpeech();
  chatUnlockAudio();
@@ -2177,7 +2189,7 @@ function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary){
  let i=0,started=false;
  function finish(ok){
   if(token!==chatTts.token)return;
-  speechActive=false;chatTtsResetUi();
+  speechActive=false;chatTtsResetUi();chatHlClear();
   chatSetStatus(ok||started?S.micHint:S.noSpeechOut);
  }
  function next(){
@@ -2186,12 +2198,24 @@ function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary){
   let item=items[i++],utter=new SpeechSynthesisUtterance(item.text);
   utter.lang=pick.code;utter.rate=rate;utter.pitch=1;utter.volume=1;
   if(pick.voice)utter.voice=pick.voice;
-  let utterStarted=false,utterDone=false;
-  utter.onstart=function(){started=true;utterStarted=true};
-  utter.onboundary=function(e){if(onBoundary)onBoundary(item,e)};
-  utter.onend=function(){utterDone=true;if(token===chatTts.token)setTimeout(next,60)};
+  let utterStarted=false,utterDone=false,devTimer=null,devStart=Date.now();
+  let devBefore=items.slice(0,i-1).reduce(function(s,x){return s+String(x.text||'').length},0);
+  let devTotal=Math.max(1,items.reduce(function(s,x){return s+String(x.text||'').length},0));
+  function devProgress(charIndex){
+   if(onProgress)onProgress(Math.min(1,(devBefore+Math.max(0,charIndex||0))/devTotal));
+  }
+  utter.onstart=function(){started=true;utterStarted=true;devStart=Date.now();
+   // Kuch phones word-boundary nahi bhejte; wahan waqt ke hisaab se
+   // highlight aaram se aage badhta hai — sirf word badalne par hi
+   // screen update hoti hai, is liye hang/slow nahi hota.
+   if(onProgress&&!devTimer)devTimer=setInterval(function(){
+    if(token!==chatTts.token||utterDone){clearInterval(devTimer);devTimer=null;return}
+    devProgress(Math.min(item.text.length-1,(Date.now()-devStart)/1000*13.5));
+   },180);};
+  utter.onboundary=function(e){if(onBoundary)onBoundary(item,e);if(e&&typeof e.charIndex==='number')devProgress(e.charIndex)};
+  utter.onend=function(){utterDone=true;if(devTimer){clearInterval(devTimer);devTimer=null}devProgress(item.text.length);if(token===chatTts.token)setTimeout(next,60)};
   utter.onerror=function(e){
-   utterDone=true;
+   utterDone=true;if(devTimer){clearInterval(devTimer);devTimer=null}
    if(token!==chatTts.token)return;
    let err=e&&e.error;
    if(err==='interrupted'||err==='canceled')return;
@@ -2216,7 +2240,9 @@ function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary){
  // went straight back off without reading the reply. The
  // translate.googleapis.com client=gtx address is the working one and
  // returns a natural Urdu voice for ur / sd / en text.
- let onlineLang=lang==='sd'?'sd':(/[\u0600-\u06FF]/.test(fullText)||lang==='ur')?'ur':'en';
+ // Sindhi ki alag Google voice nahi hai (tl=sd par 400 aata hai,
+ // check kiya gaya); Urdu natural voice Sindhi script parh leti hai.
+ let onlineLang=(lang==='sd'||/[\u0600-\u06FF]/.test(fullText)||lang==='ur')?'ur':'en';
  // The online voice accepts at most about 200 characters per request;
  // split any longer piece at a word boundary so no part of the reply
  // is cut off while reading.
@@ -2259,12 +2285,32 @@ function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary){
   if(!String(item.text||'').trim()){playGoogle(idx+1);return}
   // Wohi player jo tap par unlock hua tha — naya player app ke andar
   // block ho jata tha aur awaaz nahi aati thi.
-  let audio=chatSharedAudio(),failed=false,playing=false,watch=null;
+  let audio=chatSharedAudio(),failed=false,playing=false,watch=null,rafId=null;
   chatOnlineAudio=audio;
   audio.muted=false;audio.volume=1;
   try{audio.playbackRate=1}catch(e){}
-  function fail(){
-   if(failed||onlineTimedOut||token!==chatTts.token)return;failed=true;clearTimeout(watch);
+  function stopRaf(){if(rafId){cancelAnimationFrame(rafId);rafId=null}}
+  function reportProgress(){
+   let dur=audio.duration,frac=(dur&&isFinite(dur)&&dur>0)?Math.min(1,audio.currentTime/dur):0;
+   let before=onlineItems.slice(0,idx).reduce(function(s,x){return s+String(x.text||'').length},0);
+   let total=Math.max(1,onlineItems.reduce(function(s,x){return s+String(x.text||'').length},0));
+   if(onProgress)onProgress(Math.min(1,(before+frac*String(item.text||'').length)/total));
+   if(onBoundary){let ci=Math.floor(frac*String(item.text||'').length);if(ci!==reportProgress._last){reportProgress._last=ci;onBoundary(item,{name:'word',charIndex:ci})}}
+  }
+  function tick(){
+   if(token!==chatTts.token||failed||onlineTimedOut){stopRaf();return}
+   reportProgress();
+   if(!audio.paused&&!audio.ended)rafId=requestAnimationFrame(tick);else stopRaf();
+  }
+  function fail(err){
+   if(failed||onlineTimedOut||token!==chatTts.token)return;failed=true;clearTimeout(watch);stopRaf();
+   // App ke andar auto-awaaz kabhi browser rok de to khamoshi se
+   // band nahi hona: device voice try karo, warna saaf batao ke
+   // Listen dabayein — tap par awaaz foran chalti hai.
+   if(err&&err.name==='NotAllowedError'&&!started&&idx===0){
+    if(window.speechSynthesis){deviceStart();return}
+    speechActive=false;chatTtsResetUi();chatHlClear();chatSetStatus(S.tapListen);return;
+   }
    // First piece failed before any sound: read the whole reply with
    // the device voice instead of switching Listen off.
    if(!started&&idx===0){deviceStart();return}
@@ -2274,135 +2320,32 @@ function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary){
    if(token!==chatTts.token)return;
    if(onlineTimedOut){try{audio.pause()}catch(e){}return}
    playing=true;clearTimeout(watch);
-   started=true;if(onBoundary)onBoundary(item,{name:'word',charIndex:0});
+   started=true;reportProgress();stopRaf();rafId=requestAnimationFrame(tick);
    // Load the next sentence while this one plays, so the reply reads
    // continuously in the natural voice without long gaps.
-   if(idx+1<onlineItems.length){try{let warm=new Audio();warm.preload='auto';warm.src=googleUrlFor(onlineItems[idx+1])}catch(e){}}
+   if(idx+1<onlineItems.length){try{let warm=new Audio();warm.preload='auto';try{warm.referrerPolicy='no-referrer'}catch(e){}warm.src=googleUrlFor(onlineItems[idx+1])}catch(e){}}
   };
   audio.onended=function(){
-   clearTimeout(watch);
+   clearTimeout(watch);stopRaf();reportProgress();
    if(token!==chatTts.token||failed||onlineTimedOut)return;
    playGoogle(idx+1);
   };
-  audio.onerror=fail;
+  audio.onerror=function(){fail(null)};
   // Awaaz shuru hi na ho (slow internet / block) to atke baghair
   // agli voice par chale jao.
   watch=setTimeout(function(){if(!playing)fail()},4500);
   try{audio.src=googleUrlFor(item);let pr=audio.play();if(pr&&pr.catch)pr.catch(fail)}catch(e){fail()}
  }
- // ---- Free AI natural voice for every user ----
- // Microsoft Edge read-aloud neural voices are free, need no key and
- // no credit, and ur-PK-AsadNeural speaks Pakistani Urdu like a real
- // person (the Gemini/ElevenLabs class of voice). Every student gets
- // this same voice on every phone, because it does not depend on the
- // voices installed on the device. If that service cannot be reached
- // on a network, Listen falls back at once to the Google natural
- // Urdu voice above, and then to the device voice — it never just
- // switches off. Sindhi has no Edge neural voice, so Sindhi replies
- // use the Google Sindhi voice directly.
- let edgeVoice=onlineLang==='ur'?'ur-PK-AsadNeural':onlineLang==='en'?'en-IN-PrabhatNeural':null;
- function edgeRequestId(){
-  try{if(window.crypto&&crypto.randomUUID)return crypto.randomUUID().replace(/-/g,'')}catch(e){}
-  let s='';for(let k=0;k<32;k++)s+='0123456789abcdef'[Math.floor(Math.random()*16)];return s;
- }
- function edgeSecMsGec(){
-  // Token the Edge read-aloud service expects: SHA-256 of the current
-  // time (Windows ticks, rounded to 5 minutes) plus its public token.
-  if(!window.crypto||!crypto.subtle||!crypto.subtle.digest||typeof TextEncoder==='undefined')return Promise.resolve(null);
-  let ticks=(Date.now()/1000+11644473600)*1e7;
-  ticks-=ticks%3000000000;
-  let str=Math.floor(ticks).toString()+'6A5AA1D4EAFF4E9FB37E23D68491D6F4';
-  return crypto.subtle.digest('SHA-256',new TextEncoder().encode(str)).then(function(buf){
-   return Array.prototype.map.call(new Uint8Array(buf),function(b){return ('0'+b.toString(16)).slice(-2)}).join('').toUpperCase();
-  }).catch(function(){return null});
- }
- function synthEdge(item,timeoutMs){
-  return new Promise(function(resolve){
-   let done=false,ws=null,parts=[];
-   function settle(blob){
-    if(done)return;done=true;clearTimeout(timer);
-    if(ws){let ix=chatEdgeSockets.indexOf(ws);if(ix>=0)chatEdgeSockets.splice(ix,1);try{ws.close()}catch(e){}}
-    resolve(blob&&blob.size>800?blob:null);
-   }
-   let timer=setTimeout(function(){settle(null)},timeoutMs);
-   edgeSecMsGec().then(function(gec){
-    if(done)return;
-    if(!gec||typeof WebSocket==='undefined'){settle(null);return}
-    let url='wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=6A5AA1D4EAFF4E9FB37E23D68491D6F4&Sec-MS-GEC='+gec+'&Sec-MS-GEC-Version=1-130.0.2849.68';
-    try{ws=new WebSocket(url)}catch(e){settle(null);return}
-    chatEdgeSockets.push(ws);
-    try{ws.binaryType='arraybuffer'}catch(e){}
-    ws.onopen=function(){
-     let ts=new Date().toISOString();
-     try{
-      ws.send('X-Timestamp:'+ts+'\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n'+JSON.stringify({context:{synthesis:{audio:{metadataoptions:{sentenceBoundaryEnabled:'false',wordBoundaryEnabled:'false'},outputFormat:'audio-24khz-48kbitrate-mono-mp3'}}}}));
-      let text=String(item.text||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-      let ssml="<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='"+(onlineLang==='ur'?'ur-PK':'en-IN')+"'><voice name='"+edgeVoice+"'><prosody pitch='+0Hz' rate='-4%' volume='+0%'>"+text+'</prosody></voice></speak>';
-      ws.send('X-RequestId:'+edgeRequestId()+'\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:'+ts+'Z\r\nPath:ssml\r\n\r\n'+ssml);
-     }catch(e){settle(null)}
-    };
-    ws.onmessage=function(ev){
-     if(typeof ev.data==='string'){
-      if(ev.data.indexOf('Path:turn.end')>=0)settle(parts.length?new Blob(parts,{type:'audio/mpeg'}):null);
-      return;
-     }
-     try{
-      let buf=new Uint8Array(ev.data);
-      if(buf.length<3)return;
-      let headerLen=(buf[0]<<8)|buf[1];
-      let header=new TextDecoder().decode(buf.slice(2,2+headerLen));
-      if(header.indexOf('Path:audio')>=0&&buf.length>2+headerLen)parts.push(buf.slice(2+headerLen));
-     }catch(e){}
-    };
-    ws.onerror=function(){settle(parts.length?new Blob(parts,{type:'audio/mpeg'}):null)};
-    ws.onclose=function(){settle(parts.length?new Blob(parts,{type:'audio/mpeg'}):null)};
-   }).catch(function(){settle(null)});
-  });
- }
- function playEdge(idx,prefetched){
-  if(token!==chatTts.token||onlineTimedOut)return;
-  if(idx>=onlineItems.length){finish(true);return}
-  let item=onlineItems[idx];
-  if(!String(item.text||'').trim()){playEdge(idx+1,null);return}
-  let pending=prefetched||synthEdge(item,idx===0?4000:9000);
-  pending.then(function(blob){
-   if(token!==chatTts.token||onlineTimedOut)return;
-   if(!blob){playGoogle(idx,null);return}
-   let objectUrl=null;
-   try{objectUrl=URL.createObjectURL(blob)}catch(e){playGoogle(idx,null);return}
-   let audio=chatSharedAudio(),failed=false,nextPending=null,playing=false,watch=null;
-   audio.muted=false;audio.volume=1;
-   chatOnlineAudio=audio;
-   function cleanup(){try{URL.revokeObjectURL(objectUrl)}catch(e){}}
-   function fail(){
-    if(failed||onlineTimedOut||token!==chatTts.token)return;failed=true;clearTimeout(watch);cleanup();
-    if(!started&&idx===0){playGoogle(0,null);return}
-    if(idx+1<onlineItems.length)playGoogle(idx+1,null);else finish(started);
-   }
-   audio.onplaying=function(){
-    if(token!==chatTts.token)return;
-    if(onlineTimedOut){try{audio.pause()}catch(e){}cleanup();return}
-    playing=true;clearTimeout(watch);
-    started=true;if(onBoundary)onBoundary(item,{name:'word',charIndex:0});
-    // Make the next sentence in the same natural voice while this
-    // one plays, so the whole reply reads without a break.
-    if(idx+1<onlineItems.length&&!nextPending)nextPending=synthEdge(onlineItems[idx+1],9000);
-   };
-   audio.onended=function(){
-    clearTimeout(watch);cleanup();
-    if(token!==chatTts.token||failed||onlineTimedOut)return;
-    playEdge(idx+1,nextPending);
-   };
-   audio.onerror=fail;
-   watch=setTimeout(function(){if(!playing)fail()},4000);
-   let pr=null;
-   try{audio.src=objectUrl;pr=audio.play()}catch(e){fail();return}
-   if(pr&&pr.catch)pr.catch(fail);
-  }).catch(function(){if(token===chatTts.token&&!onlineTimedOut)playGoogle(idx,null)});
- }
+ // Natural voice seedha Google ki Urdu/English voice se chalti hai
+ // aur Listen ke tap ke andar hi play() ho jata hai, is liye app ke
+ // andar bhi awaaz block nahi hoti. (Microsoft Edge neural voice
+ // browser se istemal nahi ho sakti: wo service sirf Edge browser
+ // ke andar se aane wali request qabool karti hai, website/app se
+ // aane wali request band kar deti hai — is liye wo raasta hata
+ // diya gaya, warna har Listen par pehle wo fail hoti, phir Google
+ // address ki wajah se 404 deta, aur awaaz aati hi nahi thi.)
  if(typeof navigator!=='undefined'&&navigator.onLine===false)deviceStart();
- else if(edgeVoice)playEdge(0,null);
- else playGoogle(0,null);
+ else playGoogle(0);
  setTimeout(function(){
   if(token!==chatTts.token||started)return;
   // Nothing has sounded yet (very slow network or no working voice):
@@ -2413,6 +2356,37 @@ function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary){
   if(!deviceStarted)deviceStart();
  },12000);
 }
+let chatHl=null;
+function chatHlClear(){
+ if(!chatHl)return;
+ let h=chatHl;chatHl=null;
+ try{if(h.el&&h.el.isConnected&&h.el.dataset.hl==='1'){h.el.innerHTML=h.html;delete h.el.dataset.hl}}catch(e){}
+}
+function chatHlStart(btn){
+ chatHlClear();
+ try{
+  let bubble=btn&&btn.closest?btn.closest('.chat-message'):null;
+  let el=bubble?bubble.querySelector('.chat-msg-text'):null;
+  if(!el)return;
+  let words=String(el.textContent||'').split(/(\s+)/);
+  let count=words.filter(function(w){return w.trim()}).length;
+  if(!count||count>500)return;
+  let html=el.innerHTML,idx=0;
+  el.innerHTML=words.map(function(w){
+   return w.trim()?'<span class="chat-word" data-hl="'+(idx++)+'">'+esc(w)+'</span>':esc(w);
+  }).join('');
+  el.dataset.hl='1';
+  chatHl={el:el,html:html,count:count,last:-1,spans:el.querySelectorAll('.chat-word')};
+ }catch(e){chatHl=null}
+}
+function chatHlShow(frac){
+ if(!chatHl||!chatHl.el.isConnected)return;
+ let i=Math.min(chatHl.count-1,Math.max(0,Math.floor(frac*chatHl.count)));
+ if(i===chatHl.last)return;
+ if(chatHl.last>=0&&chatHl.spans[chatHl.last])chatHl.spans[chatHl.last].classList.remove('active');
+ chatHl.last=i;
+ if(chatHl.spans[i])chatHl.spans[i].classList.add('active');
+}
 function chatSpeakText(text,lang,btn,uid){
  let S=chatStrings(lang);
  text=String(text||'').trim();if(!text)return;
@@ -2422,8 +2396,12 @@ function chatSpeakText(text,lang,btn,uid){
  let chunks=chatSpeechChunks(chatSpokenText(text,lang));
  if(!chunks.length)return;
  chatTts.uid=uid||null;
- chatRunSpeech(chunks.map(function(c){return{text:c}}),lang,btn,S.stopListen,'reply',null);
+ chatRunSpeech(chunks.map(function(c){return{text:c}}),lang,btn,S.stopListen,'reply',null,function(frac){chatHlShow(frac)});
  chatTts.uid=uid||null;
+ // Word highlight: sirf tab jab smooth chale — alfaaz ek dafa span
+ // mein bandhte hain, phir sirf maujooda lafz badalne par hi class
+ // badalti hai (koi scroll nahi, koi bhaari kaam nahi).
+ chatHlStart(btn);
 }
 function toggleChatVoice(btn){
  let url=btn.dataset.chatPlay;if(!url)return;
@@ -2837,6 +2815,19 @@ function bindChatAsk(c,messages,lang){
  function syncReplyToggle(){if(replyToggle){replyToggle.setAttribute('aria-pressed',chatVoiceReply?'true':'false');replyToggle.textContent=chatVoiceReply?S.replyVoiceOn:S.replyVoiceOff}}
  syncReplyToggle();
  if(replyToggle)replyToggle.addEventListener('click',()=>{chatVoiceReply=!chatVoiceReply;syncReplyToggle();if(!chatVoiceReply){cleanupSpeech();if(stopBtn)stopBtn.classList.add('hidden')}else primeSpeech()});
+ // Chat Clear: sirf is topic ki guftagu saaf hoti hai — saved chat,
+ // library data aur seekhe hue jawab nahi mitte.
+ let clearBtn=$('#chat-clear');
+ if(clearBtn)clearBtn.addEventListener('click',async()=>{
+  let thread=chatLiveThreads[c.id]||[];
+  if(!thread.length){chatSetStatus(S.cleared);return}
+  if(typeof askConfirm==='function'&&!(await askConfirm(S.clearConfirm)))return;
+  cleanupSpeech();if(stopBtn)stopBtn.classList.add('hidden');
+  chatLiveThreads[c.id]=[];
+  let live=$('#chat-live');if(live)live.innerHTML='';
+  if(input)input.value='';pendingVoice=false;syncComposer();
+  chatSetStatus(S.cleared);
+ });
  // Listen buttons on chatbot replies (and play buttons on any older
  // voice bubbles still in the thread).
  if(!window.__gbhsChatBubbleBound){window.__gbhsChatBubbleBound=true;document.addEventListener('click',e=>{
@@ -2996,7 +2987,7 @@ function bindChatAsk(c,messages,lang){
  mic.addEventListener('contextmenu',e=>e.preventDefault());
  if(cancelBtn)cancelBtn.addEventListener('click',()=>stopRecording(true));
 }
-function renderChatData(c){let holder=$('#chat-render');if(!holder)return;readJsonContent(c).then(messages=>{if(!$('#chat-render'))return;messages=Array.isArray(messages)?messages:[];let lang=c.language||'en',available=[...new Set(contentsFor(c.ownerId,'chat').map(x=>x.language||'en'))],names={en:'English',ur:'Urdu',sd:'Sindhi'},S=chatStrings(lang);let bubbles=messages.map((m,i)=>{let speaker=String(m.speaker||''),role=speaker.trim().toLowerCase(),side=chatIsStudent(role)?'right':chatIsBot(role)?'left':i%2?'right':'left';let wordsHtml=m.text.split(/(\s+)/).map((w,j)=>/\s+/.test(w)?esc(w):`<span class="chat-word" data-word-index="${m.text.slice(0,m.text.indexOf(w)).trim().split(/\s+/).filter(Boolean).length}">${esc(w)}</span>`).join('');let actions='';if(side==='left'&&m.text){let entry=chatPrepareEntry({uid:++chatEntrySeq,side:'left',text:m.text,lang:lang,origHtml:wordsHtml});actions='<br>'+chatActionsHtml(entry)}let rtlCls=/[\u0600-\u06FF]/.test(m.text)?'rtl':'';return `<div class="chat-message chat-message-${side} ${rtlCls}" dir="${rtlCls?'rtl':'ltr'}" data-message="${i}"><small style="display:block;font-weight:800;color:#617087;margin-bottom:4px">${esc(speaker)}</small>${m.question?`<strong style="display:block;margin-bottom:5px">${esc(m.question)}</strong>`:''}<span class="chat-msg-text" data-message-text>${wordsHtml}</span>${actions}</div>`}).join('');let seen=new Set(),chips=chatPairs(messages).filter(p=>p.q&&!seen.has(chatNormText(p.q))&&seen.add(chatNormText(p.q))).slice(0,4).map(p=>`<button type="button" class="chat-chip" data-question="${esc(p.q)}">${esc(p.q)}</button>`).join('');let live=(chatLiveThreads[c.id]||[]).map(entry=>chatLiveBubble(entry,lang)).join('');chatCurrentContext={c:c,messages:messages,lang:lang};holder.innerHTML=`${available.length?`<div class="chat-tools"><label class="muted" for="chat-language">Language</label><select id="chat-language">${available.map(l=>`<option value="${esc(l)}" ${lang===l?'selected':''}>${names[l]||esc(l)}</option>`).join('')}</select></div>`:''}${chips?`<div class="chat-chips chat-quick">${chips}</div>`:''}${bubbles?`<h3 class="chat-saved-heading">${esc(S.saved)}</h3><div class="chat-bubbles">${bubbles}</div><button class="btn small purple chat-read-aloud" data-action="chat-read-aloud" data-id="${esc(c.id)}">🔊 Read Aloud</button>`:`<div class="chat-empty-note">${esc(S.noFileNotice)}</div>`}<div id="chat-live" class="chat-bubbles chat-live" aria-live="polite">${live}</div>${chatLearnedPanelHtml(c,lang)}<div class="chat-composer-wrap" aria-label="${esc(S.heading)}"><div id="chat-record-strip" class="chat-record-strip hidden"><div class="chat-record-row"><span class="chat-rec-dot" aria-hidden="true"></span><span id="chat-rec-time" class="chat-rec-time">0:00</span><canvas id="chat-wave" class="chat-wave" height="42" aria-hidden="true"></canvas><button type="button" id="chat-rec-cancel" class="chat-rec-cancel" aria-label="Cancel recording">✕</button></div><div id="chat-rec-text" class="chat-rec-text" role="status"></div></div><div class="chat-composer"><input id="chat-question" type="text" placeholder="${esc(S.placeholder)}" autocomplete="off" enterkeyhint="send" aria-label="${esc(S.placeholder)}"><button type="button" id="chat-send" class="chat-send chat-btn-hidden" aria-label="Send question">➤</button><button type="button" id="chat-mic" class="chat-mic" aria-label="${esc(S.micHint)}" aria-pressed="false">🎤</button></div><div class="chat-voice-status"><span id="chat-voice-status" role="status">${esc(S.micHint)}</span><button type="button" id="chat-stop-voice" class="chat-stop hidden">■ Stop</button></div><div class="chat-reply-voice"><button type="button" id="chat-reply-voice" aria-pressed="${chatVoiceReply?'true':'false'}">${esc(chatVoiceReply?S.replyVoiceOn:S.replyVoiceOff)}</button></div></div>`;let rc=holder.closest('.reader-content');if(rc)rc.classList.add('chat-mode');let wrapEl=holder.querySelector('.chat-composer-wrap'),pageEl=document.querySelector('.reader-page');if(wrapEl&&pageEl){let oldWrap=pageEl.querySelector(':scope > .chat-composer-wrap');if(oldWrap&&oldWrap!==wrapEl)oldWrap.remove();pageEl.insertBefore(wrapEl,pageEl.querySelector('.reader-tabs'))}bindChatAsk(c,messages,lang);if(live&&rc)requestAnimationFrame(()=>{rc.scrollTop=rc.scrollHeight})}).catch(e=>{holder.innerHTML=`<div class="error">${esc(e.message)}</div>`})}
+function renderChatData(c){let holder=$('#chat-render');if(!holder)return;readJsonContent(c).then(messages=>{if(!$('#chat-render'))return;messages=Array.isArray(messages)?messages:[];let lang=c.language||'en',available=[...new Set(contentsFor(c.ownerId,'chat').map(x=>x.language||'en'))],names={en:'English',ur:'Urdu',sd:'Sindhi'},S=chatStrings(lang);let bubbles=messages.map((m,i)=>{let speaker=String(m.speaker||''),role=speaker.trim().toLowerCase(),side=chatIsStudent(role)?'right':chatIsBot(role)?'left':i%2?'right':'left';let wordsHtml=m.text.split(/(\s+)/).map((w,j)=>/\s+/.test(w)?esc(w):`<span class="chat-word" data-word-index="${m.text.slice(0,m.text.indexOf(w)).trim().split(/\s+/).filter(Boolean).length}">${esc(w)}</span>`).join('');let actions='';if(side==='left'&&m.text){let entry=chatPrepareEntry({uid:++chatEntrySeq,side:'left',text:m.text,lang:lang,origHtml:wordsHtml});actions='<br>'+chatActionsHtml(entry)}let rtlCls=/[\u0600-\u06FF]/.test(m.text)?'rtl':'';return `<div class="chat-message chat-message-${side} ${rtlCls}" dir="${rtlCls?'rtl':'ltr'}" data-message="${i}"><small style="display:block;font-weight:800;color:#617087;margin-bottom:4px">${esc(speaker)}</small>${m.question?`<strong style="display:block;margin-bottom:5px">${esc(m.question)}</strong>`:''}<span class="chat-msg-text" data-message-text>${wordsHtml}</span>${actions}</div>`}).join('');let seen=new Set(),chips=chatPairs(messages).filter(p=>p.q&&!seen.has(chatNormText(p.q))&&seen.add(chatNormText(p.q))).slice(0,4).map(p=>`<button type="button" class="chat-chip" data-question="${esc(p.q)}">${esc(p.q)}</button>`).join('');let live=(chatLiveThreads[c.id]||[]).map(entry=>chatLiveBubble(entry,lang)).join('');chatCurrentContext={c:c,messages:messages,lang:lang};holder.innerHTML=`${available.length?`<div class="chat-tools"><label class="muted" for="chat-language">Language</label><select id="chat-language">${available.map(l=>`<option value="${esc(l)}" ${lang===l?'selected':''}>${names[l]||esc(l)}</option>`).join('')}</select></div>`:''}${chips?`<div class="chat-chips chat-quick">${chips}</div>`:''}${bubbles?`<h3 class="chat-saved-heading">${esc(S.saved)}</h3><div class="chat-bubbles">${bubbles}</div><button class="btn small purple chat-read-aloud" data-action="chat-read-aloud" data-id="${esc(c.id)}">🔊 Read Aloud</button>`:`<div class="chat-empty-note">${esc(S.noFileNotice)}</div>`}<div id="chat-live" class="chat-bubbles chat-live" aria-live="polite">${live}</div>${chatLearnedPanelHtml(c,lang)}<div class="chat-composer-wrap" aria-label="${esc(S.heading)}"><div id="chat-record-strip" class="chat-record-strip hidden"><div class="chat-record-row"><span class="chat-rec-dot" aria-hidden="true"></span><span id="chat-rec-time" class="chat-rec-time">0:00</span><canvas id="chat-wave" class="chat-wave" height="42" aria-hidden="true"></canvas><button type="button" id="chat-rec-cancel" class="chat-rec-cancel" aria-label="Cancel recording">✕</button></div><div id="chat-rec-text" class="chat-rec-text" role="status"></div></div><div class="chat-composer"><input id="chat-question" type="text" placeholder="${esc(S.placeholder)}" autocomplete="off" enterkeyhint="send" aria-label="${esc(S.placeholder)}"><button type="button" id="chat-send" class="chat-send chat-btn-hidden" aria-label="Send question">➤</button><button type="button" id="chat-mic" class="chat-mic" aria-label="${esc(S.micHint)}" aria-pressed="false">🎤</button></div><div class="chat-voice-status"><span id="chat-voice-status" role="status">${esc(S.micHint)}</span><button type="button" id="chat-stop-voice" class="chat-stop hidden">■ Stop</button></div><div class="chat-reply-voice"><button type="button" id="chat-reply-voice" aria-pressed="${chatVoiceReply?'true':'false'}">${esc(chatVoiceReply?S.replyVoiceOn:S.replyVoiceOff)}</button><button type="button" id="chat-clear" class="chat-clear-btn">${esc(S.clearChat||'🗑 Chat Clear')}</button></div></div>`;let rc=holder.closest('.reader-content');if(rc)rc.classList.add('chat-mode');let wrapEl=holder.querySelector('.chat-composer-wrap'),pageEl=document.querySelector('.reader-page');if(wrapEl&&pageEl){let oldWrap=pageEl.querySelector(':scope > .chat-composer-wrap');if(oldWrap&&oldWrap!==wrapEl)oldWrap.remove();pageEl.insertBefore(wrapEl,pageEl.querySelector('.reader-tabs'))}bindChatAsk(c,messages,lang);if(live&&rc)requestAnimationFrame(()=>{rc.scrollTop=rc.scrollHeight})}).catch(e=>{holder.innerHTML=`<div class="error">${esc(e.message)}</div>`})}
 let quizAutoTimer=null;function clearQuizAuto(){if(quizAutoTimer){clearTimeout(quizAutoTimer);quizAutoTimer=null}if(quizSession)quizSession.autoPending=false}function quizFurthest(session){if(!session||!session.questions?.length)return 0;return Math.max(session.index||0,Math.min(session.questions.length-1,session.furthest??session.index??0))}function quizAnswer(letter){let session=quizSession;if(!session||session.phase!=='quiz'||session.autoPending)return;let idx=session.index;if(idx<0||idx>=session.questions.length)return;session.answers[idx]=letter;session.furthest=Math.max(quizFurthest(session),idx);render();if(idx>=session.questions.length-1)return;session.autoPending=true;quizAutoTimer=setTimeout(()=>{quizAutoTimer=null;if(quizSession!==session||session.phase!=='quiz')return;session.autoPending=false;if(session.index!==idx)return;session.index=Math.min(idx+1,session.questions.length-1);session.furthest=Math.max(quizFurthest(session),session.index);render()},1000)}function quizMove(delta){let session=quizSession;if(!session||session.phase!=='quiz')return;clearQuizAuto();let next=delta<0?Math.max(0,session.index-1):Math.min(quizFurthest(session),session.index+1);if(next!==session.index){session.index=next;render()}}function mcqViewer(c){let data=loadedData[c.id];if(!(data instanceof Blob))return `<div class="statusbar" id="load-status">${loadingBox(c)}</div>`;if(!quizSession||quizSession.contentId!==c.id||quizSession.ownerId!==c.ownerId)return `<div class="mcq-intro"><div class="quiz-emoji">🧠</div><h3>${esc(c.title)}</h3><p class="muted">${esc(c._questionCount||'')} question set · Select an answer for each question, then finish to save your result.</p><button class="btn success" data-action="quiz-start" data-id="${esc(c.id)}">Start Quiz</button></div>`;let qs=quizSession.questions;if(quizSession.phase==='result')return quizResultView();if(quizSession.phase==='review')return quizReviewView();let idx=quizSession.index,q=qs[idx],sel=quizSession.answers[idx],options=q.options.map((x,i)=>{let letter='ABCD'[i],feedback=sel?(letter===q.correct?' correct':letter===sel?' wrong':''):'';return `<button class="option${sel===letter?' selected':''}${feedback}" data-action="quiz-answer" data-letter="${letter}" aria-pressed="${sel===letter}"><span class="letter">${letter}</span><span>${esc(x)}</span></button>`}).join(''),explanation=sel?`<div class="mcq-explanation" role="status"><strong>Correct answer: ${esc(q.correct)}. ${esc(q.options['ABCD'.indexOf(q.correct)])}</strong><p>${esc(q.explanation||'No explanation provided.')}</p></div>`:'';return `<div class="question-card"><div class="question-progress">Question ${idx+1} of ${qs.length} · ${quizSession.answers.filter(x=>x!==null).length} answered</div><div class="question-text">${esc(q.question)}</div><div class="option-list">${options}</div>${explanation}</div><div class="button-row"><button class="btn secondary" data-action="quiz-prev" ${idx===0?'disabled':''}>Previous</button>${idx<quizFurthest(quizSession)?'<button class="btn secondary" data-action="quiz-next">Next</button>':''}<button class="btn success" data-action="quiz-finish">Finish Quiz</button></div>`}
 async function quizStart(id){let c=state.contents.find(x=>x.id===id);if(!c)return;if(!loadedData[id]){await ensureLoaded(c);if(!loadedData[id])return}try{let qs=await readJsonContent(c);c._questionCount=qs.length;clearQuizAuto();quizSession={ownerId:c.ownerId,contentId:c.id,questions:qs,answers:Array(qs.length).fill(null),index:0,furthest:0,autoPending:false,phase:'quiz'};render()}catch(e){toast(`Could not start quiz: ${e.message}`)}}
 function categoryFor(p){if(p<30)return'high';if(p<50)return'risk';if(p<70)return'moderate';return'good'}
