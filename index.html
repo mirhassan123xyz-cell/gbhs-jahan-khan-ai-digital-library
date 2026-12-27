@@ -2116,40 +2116,78 @@ function chatTtsResetUi(){
  chatTts.btn=null;chatTts.label='';chatTts.uid=null;chatTts.mode='';
  let stopBtn=$('#chat-stop-voice');if(stopBtn)stopBtn.classList.add('hidden');
 }
-let chatAudioEl=null,chatAudioUnlocked=false;
-function chatSharedAudio(){
- if(!chatAudioEl){chatAudioEl=new Audio();chatAudioEl.preload='auto';
-  // ASAL WAJAH jo awaaz rok rahi thi: Google ki natural voice wali
-  // service website ka address (Referer) dekh kar 404 de deti hai —
-  // live site/app se har Listen par audio error ho jata tha, button
-  // Rokein ho kar band ho jata tha aur awaaz kabhi aati hi nahi thi
-  // (check kiya gaya: address ke saath 404, baghair address ke 200
-  // aur saaf mp3). Is liye player website ka address bhejta hi nahi.
-  try{chatAudioEl.referrerPolicy='no-referrer';chatAudioEl.setAttribute('referrerpolicy','no-referrer');chatAudioEl.setAttribute('playsinline','')}catch(e){}}
- return chatAudioEl;
+let chatAudioEl=null,chatAudioFrame=null,chatDirectEl=null,chatPlayerEl=null,chatAudioBusy=false,chatKeepAliveTimer=null;
+const CHAT_SILENT_WAV='data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+// ASAL WAJAH jo app mein awaaz rok rahi thi (check kiya gaya): Google
+// ki natural voice website ka address (Referer) dekh kar 404 de deti
+// hai — address ke saath 404, baghair address ke 200 aur saaf mp3.
+// Web browser player par laga no-referrer maan leta hai, lekin app ke
+// WebView mein wo setting aksar nazar-andaz ho jati hai, address chala
+// jata hai, audio error ho jata hai, aur WebView mein device voice
+// (speechSynthesis) hoti hi nahi — is liye "device jawab voice mein
+// nahi suna saka" aa jata tha aur awaaz kabhi aati hi nahi thi.
+// Hal: natural voice ek chhote hidden frame ke andar bajti hai jis ke
+// page par referrer band hai, is liye app ho ya browser, Google ko
+// website ka address jata hi nahi aur asal awaaz aati hai.
+function chatTtsFrameAudio(){
+ if(chatAudioEl&&chatAudioFrame&&chatAudioFrame.isConnected)return chatAudioEl;
+ try{
+  if(!document.body)return null;
+  if(!chatAudioFrame||!chatAudioFrame.isConnected){
+   let fr=document.createElement('iframe');
+   fr.setAttribute('aria-hidden','true');fr.tabIndex=-1;
+   fr.style.cssText='position:absolute;width:0;height:0;border:0;visibility:hidden';
+   fr.srcdoc='<!doctype html><html><head><meta name="referrer" content="no-referrer"></head><body><audio id="a" preload="auto" playsinline></audio><audio id="w" preload="auto"></audio></body></html>';
+   document.body.appendChild(fr);
+   chatAudioFrame=fr;
+   fr.addEventListener('load',function(){chatTtsFrameAudio()});
+  }
+  let doc=chatAudioFrame.contentDocument;
+  let a=doc&&doc.getElementById('a');
+  if(a){chatAudioEl=a;try{a.referrerPolicy='no-referrer';a.setAttribute('playsinline','')}catch(e){}return a}
+ }catch(e){}
+ return null;
 }
-// App ke andar (WebView) aur browser mein awaaz sirf user ke tap par
-// allow hoti hai. Natural voice internet se aane mein thodi dair lagti
-// hai, is liye tap ke foran baad ek khamosh awaaz chala kar wohi audio
-// player unlock kar liya jata hai, phir asal jawab usi player par
-// bajta hai. Pehle jawab ke liye naya player tap ke baad banta tha, wo
-// block ho jata tha — Listen dabta tha, button Rokein ho jata tha,
-// lekin awaaz nahi aati thi.
+function chatDirectAudio(){
+ if(!chatDirectEl){chatDirectEl=new Audio();chatDirectEl.preload='auto';
+  try{chatDirectEl.referrerPolicy='no-referrer';chatDirectEl.setAttribute('referrerpolicy','no-referrer');chatDirectEl.setAttribute('playsinline','')}catch(e){}}
+ return chatDirectEl;
+}
+function chatSharedAudio(){
+ // Ek hi player poori guftagu ke liye: jo player tap par unlock hua,
+ // asal awaaz bhi usi par bajegi, warna app awaaz block kar deta hai.
+ if(chatPlayerEl)return chatPlayerEl;
+ chatPlayerEl=chatTtsFrameAudio()||chatDirectAudio();
+ return chatPlayerEl;
+}
+function chatWarmAudio(){
+ try{let doc=chatAudioFrame&&chatAudioFrame.contentDocument;let w=doc&&doc.getElementById('w');if(w){try{w.referrerPolicy='no-referrer'}catch(e){}return w}}catch(e){}
+ return null;
+}
+// App WebView mein awaaz sirf user ke tap par allow hoti hai aur jawab
+// internet se aane mein dair lagti hai. Send/Listen ke tap par wohi
+// player khamosh awaaz loop par chala diya jata hai; jawab aate hi
+// usi chalte player par asal awaaz lag jati hai, is liye app ke andar
+// bhi awaaz block nahi hoti. Jawab na aaye to loop khud band ho jata hai.
 function chatUnlockAudio(){
  try{
-  let a=chatSharedAudio();a.muted=false;a.volume=1;
-  if(!chatAudioUnlocked){
-   a.src='data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
-   let pr=a.play();
-   if(pr&&pr.then)pr.then(function(){chatAudioUnlocked=true}).catch(function(){});
-   else chatAudioUnlocked=true;
+  let a=chatSharedAudio();
+  if(a&&!chatAudioBusy){
+   a.muted=false;a.volume=1;
+   if(a.paused||!a.src||a.src.indexOf('data:audio')!==0){
+    a.loop=true;a.src=CHAT_SILENT_WAV;
+    let pr=a.play();if(pr&&pr.catch)pr.catch(function(){});
+   }
+   clearTimeout(chatKeepAliveTimer);
+   chatKeepAliveTimer=setTimeout(function(){if(!chatAudioBusy){if(chatPlayerEl){try{chatPlayerEl.pause();chatPlayerEl.loop=false}catch(e){}}chatPlayerEl=null}},90000);
   }
  }catch(e){}
  try{if(window.speechSynthesis){window.speechSynthesis.getVoices();if(window.speechSynthesis.paused)window.speechSynthesis.resume()}}catch(e){}
 }
 function chatStopSpeaking(statusText){
- chatTts.token++;speechActive=false;
- if(chatAudioEl){try{chatAudioEl.pause()}catch(e){}chatAudioEl.onplaying=null;chatAudioEl.onended=null;chatAudioEl.onerror=null}
+ chatTts.token++;speechActive=false;chatAudioBusy=false;chatPlayerEl=null;clearTimeout(chatKeepAliveTimer);
+ if(chatAudioEl){try{chatAudioEl.pause();chatAudioEl.loop=false}catch(e){}chatAudioEl.onplaying=null;chatAudioEl.onended=null;chatAudioEl.onerror=null}
+ if(chatDirectEl&&chatDirectEl!==chatAudioEl){try{chatDirectEl.pause();chatDirectEl.loop=false}catch(e){}}
  chatOnlineAudio=null;
  chatHlClear();
  try{if(window.speechSynthesis)window.speechSynthesis.cancel()}catch(e){}
@@ -2169,7 +2207,7 @@ function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary,onProgress){
  chatTts.btn=btn||null;chatTts.label=btn?btn.innerHTML:'';chatTts.mode=mode||'';
  if(btn){btn.classList.add('speaking');btn.innerHTML='■ '+esc(stopLabel||S.stopListen||'Stop')}
  let stopBtn=$('#chat-stop-voice');if(stopBtn)stopBtn.classList.remove('hidden');
- chatSetStatus(S.speaking);speechActive=true;
+ chatSetStatus(S.speaking);speechActive=true;chatAudioBusy=true;
  let fullText=items.map(function(it){return it.text}).join(' '),pick=chatPickVoice(fullText,lang),rate=0.95;
  function applyPick(){
   // Urdu-script answer but no Urdu/Sindhi voice on this device: a Hindi
@@ -2189,8 +2227,8 @@ function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary,onProgress){
  let i=0,started=false;
  function finish(ok){
   if(token!==chatTts.token)return;
-  speechActive=false;chatTtsResetUi();chatHlClear();
-  chatSetStatus(ok||started?S.micHint:S.noSpeechOut);
+  speechActive=false;chatAudioBusy=false;chatPlayerEl=null;clearTimeout(chatKeepAliveTimer);chatTtsResetUi();chatHlClear();
+  chatSetStatus(ok||started?S.micHint:(typeof navigator!=='undefined'&&navigator.onLine===false?S.noSpeechOut:S.tapListen));
  }
  function next(){
   if(token!==chatTts.token)return;
@@ -2256,7 +2294,7 @@ function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary,onProgress){
  function deviceStart(){
   if(token!==chatTts.token||deviceStarted)return;
   deviceStarted=true;
-  if(!window.speechSynthesis){finish(false);return}
+  if(!window.speechSynthesis){if(typeof navigator!=='undefined'&&navigator.onLine===false)finish(false);else{speechActive=false;chatAudioBusy=false;chatPlayerEl=null;chatTtsResetUi();chatHlClear();chatSetStatus(S.tapListen)}return}
   function begin(){
    if(token!==chatTts.token)return;
    // No Urdu/Sindhi voice on this phone: an English/Hindi voice cannot
@@ -2287,7 +2325,7 @@ function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary,onProgress){
   // block ho jata tha aur awaaz nahi aati thi.
   let audio=chatSharedAudio(),failed=false,playing=false,watch=null,rafId=null;
   chatOnlineAudio=audio;
-  audio.muted=false;audio.volume=1;
+  audio.muted=false;audio.volume=1;audio.loop=false;
   try{audio.playbackRate=1}catch(e){}
   function stopRaf(){if(rafId){cancelAnimationFrame(rafId);rafId=null}}
   function reportProgress(){
@@ -2323,7 +2361,7 @@ function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary,onProgress){
    started=true;reportProgress();stopRaf();rafId=requestAnimationFrame(tick);
    // Load the next sentence while this one plays, so the reply reads
    // continuously in the natural voice without long gaps.
-   if(idx+1<onlineItems.length){try{let warm=new Audio();warm.preload='auto';try{warm.referrerPolicy='no-referrer'}catch(e){}warm.src=googleUrlFor(onlineItems[idx+1])}catch(e){}}
+   if(idx+1<onlineItems.length){try{let warm=chatWarmAudio();if(warm)warm.src=googleUrlFor(onlineItems[idx+1])}catch(e){}}
   };
   audio.onended=function(){
    clearTimeout(watch);stopRaf();reportProgress();
@@ -2333,7 +2371,7 @@ function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary,onProgress){
   audio.onerror=function(){fail(null)};
   // Awaaz shuru hi na ho (slow internet / block) to atke baghair
   // agli voice par chale jao.
-  watch=setTimeout(function(){if(!playing)fail()},4500);
+  watch=setTimeout(function(){if(!playing)fail()},20000);
   try{audio.src=googleUrlFor(item);let pr=audio.play();if(pr&&pr.catch)pr.catch(fail)}catch(e){fail()}
  }
  // Natural voice seedha Google ki Urdu/English voice se chalti hai
@@ -2351,10 +2389,11 @@ function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary,onProgress){
   // Nothing has sounded yet (very slow network or no working voice):
   // stop the pending online audio so it cannot start later on its own,
   // then try the device voice once before giving up.
+  if(!window.speechSynthesis)return;
   onlineTimedOut=true;preloadedAudio=null;
   if(chatOnlineAudio){try{chatOnlineAudio.pause()}catch(e){}chatOnlineAudio=null}
   if(!deviceStarted)deviceStart();
- },12000);
+ },30000);
 }
 let chatHl=null;
 function chatHlClear(){
@@ -2789,10 +2828,28 @@ function chatVoiceScore(text,vocab){
  return score;
 }
 
+// Chat Clear: ek click par tamam sawal jawab saaf — live guftagu bhi
+// aur upar wale saved sawal jawab bhi, app mein bhi aur web par bhi.
+// Saaf ki hui chat is mobile par yaad rehti hai taake chat dobara
+// kholne par purane sawal jawab wapas na aayein; teacher nayi chat
+// file upload kare to naye sawal jawab khud nazar aayenge. Library ka
+// data nahi mitta, sirf is chat ki screen saaf hoti hai.
+function chatMessagesHash(messages){
+ let s=(messages||[]).map(function(m){return String(m.speaker||'')+'|'+String(m.question||'')+'|'+String(m.text||'')}).join('\n'),h=5381;
+ for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;
+ return String(h)+':'+s.length;
+}
+function chatIsCleared(c,messages){
+ try{return !!c&&localStorage.getItem('gbhs_chat_cleared_'+c.id)===chatMessagesHash(messages)}catch(e){return false}
+}
+function chatMarkCleared(c,messages){
+ try{if(c)localStorage.setItem('gbhs_chat_cleared_'+c.id,chatMessagesHash(messages))}catch(e){}
+}
 function bindChatAsk(c,messages,lang){
  let input=$('#chat-question'),send=$('#chat-send'),mic=$('#chat-mic'),stopBtn=$('#chat-stop-voice'),replyToggle=$('#chat-reply-voice');
  if(!input||!send||!mic)return;
  let S=chatStrings(lang);
+ chatTtsFrameAudio();
  chatCurrentContext={c:c,messages:messages||[],lang:lang};
  let topicVocab=chatTopicVocab(chatEffectiveMessages(c,messages||[]),c&&c.title);
  let wrap=input.closest('.chat-composer-wrap');
@@ -2818,13 +2875,12 @@ function bindChatAsk(c,messages,lang){
  // Chat Clear: sirf is topic ki guftagu saaf hoti hai — saved chat,
  // library data aur seekhe hue jawab nahi mitte.
  let clearBtn=$('#chat-clear');
- if(clearBtn)clearBtn.addEventListener('click',async()=>{
-  let thread=chatLiveThreads[c.id]||[];
-  if(!thread.length){chatSetStatus(S.cleared);return}
-  if(typeof askConfirm==='function'&&!(await askConfirm(S.clearConfirm)))return;
+ if(clearBtn)clearBtn.addEventListener('click',()=>{
   cleanupSpeech();if(stopBtn)stopBtn.classList.add('hidden');
   chatLiveThreads[c.id]=[];
+  chatMarkCleared(c,messages);
   let live=$('#chat-live');if(live)live.innerHTML='';
+  document.querySelectorAll('#chat-render .chat-chips,#chat-render .chat-saved-heading,#chat-render .chat-read-aloud,#chat-render .chat-bubbles:not(#chat-live)').forEach(function(el){el.remove()});
   if(input)input.value='';pendingVoice=false;syncComposer();
   chatSetStatus(S.cleared);
  });
@@ -2987,7 +3043,7 @@ function bindChatAsk(c,messages,lang){
  mic.addEventListener('contextmenu',e=>e.preventDefault());
  if(cancelBtn)cancelBtn.addEventListener('click',()=>stopRecording(true));
 }
-function renderChatData(c){let holder=$('#chat-render');if(!holder)return;readJsonContent(c).then(messages=>{if(!$('#chat-render'))return;messages=Array.isArray(messages)?messages:[];let lang=c.language||'en',available=[...new Set(contentsFor(c.ownerId,'chat').map(x=>x.language||'en'))],names={en:'English',ur:'Urdu',sd:'Sindhi'},S=chatStrings(lang);let bubbles=messages.map((m,i)=>{let speaker=String(m.speaker||''),role=speaker.trim().toLowerCase(),side=chatIsStudent(role)?'right':chatIsBot(role)?'left':i%2?'right':'left';let wordsHtml=m.text.split(/(\s+)/).map((w,j)=>/\s+/.test(w)?esc(w):`<span class="chat-word" data-word-index="${m.text.slice(0,m.text.indexOf(w)).trim().split(/\s+/).filter(Boolean).length}">${esc(w)}</span>`).join('');let actions='';if(side==='left'&&m.text){let entry=chatPrepareEntry({uid:++chatEntrySeq,side:'left',text:m.text,lang:lang,origHtml:wordsHtml});actions='<br>'+chatActionsHtml(entry)}let rtlCls=/[\u0600-\u06FF]/.test(m.text)?'rtl':'';return `<div class="chat-message chat-message-${side} ${rtlCls}" dir="${rtlCls?'rtl':'ltr'}" data-message="${i}"><small style="display:block;font-weight:800;color:#617087;margin-bottom:4px">${esc(speaker)}</small>${m.question?`<strong style="display:block;margin-bottom:5px">${esc(m.question)}</strong>`:''}<span class="chat-msg-text" data-message-text>${wordsHtml}</span>${actions}</div>`}).join('');let seen=new Set(),chips=chatPairs(messages).filter(p=>p.q&&!seen.has(chatNormText(p.q))&&seen.add(chatNormText(p.q))).slice(0,4).map(p=>`<button type="button" class="chat-chip" data-question="${esc(p.q)}">${esc(p.q)}</button>`).join('');let live=(chatLiveThreads[c.id]||[]).map(entry=>chatLiveBubble(entry,lang)).join('');chatCurrentContext={c:c,messages:messages,lang:lang};holder.innerHTML=`${available.length?`<div class="chat-tools"><label class="muted" for="chat-language">Language</label><select id="chat-language">${available.map(l=>`<option value="${esc(l)}" ${lang===l?'selected':''}>${names[l]||esc(l)}</option>`).join('')}</select></div>`:''}${chips?`<div class="chat-chips chat-quick">${chips}</div>`:''}${bubbles?`<h3 class="chat-saved-heading">${esc(S.saved)}</h3><div class="chat-bubbles">${bubbles}</div><button class="btn small purple chat-read-aloud" data-action="chat-read-aloud" data-id="${esc(c.id)}">🔊 Read Aloud</button>`:`<div class="chat-empty-note">${esc(S.noFileNotice)}</div>`}<div id="chat-live" class="chat-bubbles chat-live" aria-live="polite">${live}</div>${chatLearnedPanelHtml(c,lang)}<div class="chat-composer-wrap" aria-label="${esc(S.heading)}"><div id="chat-record-strip" class="chat-record-strip hidden"><div class="chat-record-row"><span class="chat-rec-dot" aria-hidden="true"></span><span id="chat-rec-time" class="chat-rec-time">0:00</span><canvas id="chat-wave" class="chat-wave" height="42" aria-hidden="true"></canvas><button type="button" id="chat-rec-cancel" class="chat-rec-cancel" aria-label="Cancel recording">✕</button></div><div id="chat-rec-text" class="chat-rec-text" role="status"></div></div><div class="chat-composer"><input id="chat-question" type="text" placeholder="${esc(S.placeholder)}" autocomplete="off" enterkeyhint="send" aria-label="${esc(S.placeholder)}"><button type="button" id="chat-send" class="chat-send chat-btn-hidden" aria-label="Send question">➤</button><button type="button" id="chat-mic" class="chat-mic" aria-label="${esc(S.micHint)}" aria-pressed="false">🎤</button></div><div class="chat-voice-status"><span id="chat-voice-status" role="status">${esc(S.micHint)}</span><button type="button" id="chat-stop-voice" class="chat-stop hidden">■ Stop</button></div><div class="chat-reply-voice"><button type="button" id="chat-reply-voice" aria-pressed="${chatVoiceReply?'true':'false'}">${esc(chatVoiceReply?S.replyVoiceOn:S.replyVoiceOff)}</button><button type="button" id="chat-clear" class="chat-clear-btn">${esc(S.clearChat||'🗑 Chat Clear')}</button></div></div>`;let rc=holder.closest('.reader-content');if(rc)rc.classList.add('chat-mode');let wrapEl=holder.querySelector('.chat-composer-wrap'),pageEl=document.querySelector('.reader-page');if(wrapEl&&pageEl){let oldWrap=pageEl.querySelector(':scope > .chat-composer-wrap');if(oldWrap&&oldWrap!==wrapEl)oldWrap.remove();pageEl.insertBefore(wrapEl,pageEl.querySelector('.reader-tabs'))}bindChatAsk(c,messages,lang);if(live&&rc)requestAnimationFrame(()=>{rc.scrollTop=rc.scrollHeight})}).catch(e=>{holder.innerHTML=`<div class="error">${esc(e.message)}</div>`})}
+function renderChatData(c){let holder=$('#chat-render');if(!holder)return;readJsonContent(c).then(messages=>{if(!$('#chat-render'))return;messages=Array.isArray(messages)?messages:[];let lang=c.language||'en',available=[...new Set(contentsFor(c.ownerId,'chat').map(x=>x.language||'en'))],names={en:'English',ur:'Urdu',sd:'Sindhi'},S=chatStrings(lang);let bubbles=messages.map((m,i)=>{let speaker=String(m.speaker||''),role=speaker.trim().toLowerCase(),side=chatIsStudent(role)?'right':chatIsBot(role)?'left':i%2?'right':'left';let wordsHtml=m.text.split(/(\s+)/).map((w,j)=>/\s+/.test(w)?esc(w):`<span class="chat-word" data-word-index="${m.text.slice(0,m.text.indexOf(w)).trim().split(/\s+/).filter(Boolean).length}">${esc(w)}</span>`).join('');let actions='';if(side==='left'&&m.text){let entry=chatPrepareEntry({uid:++chatEntrySeq,side:'left',text:m.text,lang:lang,origHtml:wordsHtml});actions='<br>'+chatActionsHtml(entry)}let rtlCls=/[\u0600-\u06FF]/.test(m.text)?'rtl':'';return `<div class="chat-message chat-message-${side} ${rtlCls}" dir="${rtlCls?'rtl':'ltr'}" data-message="${i}"><small style="display:block;font-weight:800;color:#617087;margin-bottom:4px">${esc(speaker)}</small>${m.question?`<strong style="display:block;margin-bottom:5px">${esc(m.question)}</strong>`:''}<span class="chat-msg-text" data-message-text>${wordsHtml}</span>${actions}</div>`}).join('');let seen=new Set(),chips=chatPairs(messages).filter(p=>p.q&&!seen.has(chatNormText(p.q))&&seen.add(chatNormText(p.q))).slice(0,4).map(p=>`<button type="button" class="chat-chip" data-question="${esc(p.q)}">${esc(p.q)}</button>`).join('');let cleared=chatIsCleared(c,messages);if(cleared){bubbles='';chips=''}let live=(chatLiveThreads[c.id]||[]).map(entry=>chatLiveBubble(entry,lang)).join('');chatCurrentContext={c:c,messages:messages,lang:lang};holder.innerHTML=`${available.length?`<div class="chat-tools"><label class="muted" for="chat-language">Language</label><select id="chat-language">${available.map(l=>`<option value="${esc(l)}" ${lang===l?'selected':''}>${names[l]||esc(l)}</option>`).join('')}</select></div>`:''}${chips?`<div class="chat-chips chat-quick">${chips}</div>`:''}${bubbles?`<h3 class="chat-saved-heading">${esc(S.saved)}</h3><div class="chat-bubbles">${bubbles}</div><button class="btn small purple chat-read-aloud" data-action="chat-read-aloud" data-id="${esc(c.id)}">🔊 Read Aloud</button>`:cleared?'':`<div class="chat-empty-note">${esc(S.noFileNotice)}</div>`}<div id="chat-live" class="chat-bubbles chat-live" aria-live="polite">${live}</div>${chatLearnedPanelHtml(c,lang)}<div class="chat-composer-wrap" aria-label="${esc(S.heading)}"><div id="chat-record-strip" class="chat-record-strip hidden"><div class="chat-record-row"><span class="chat-rec-dot" aria-hidden="true"></span><span id="chat-rec-time" class="chat-rec-time">0:00</span><canvas id="chat-wave" class="chat-wave" height="42" aria-hidden="true"></canvas><button type="button" id="chat-rec-cancel" class="chat-rec-cancel" aria-label="Cancel recording">✕</button></div><div id="chat-rec-text" class="chat-rec-text" role="status"></div></div><div class="chat-composer"><input id="chat-question" type="text" placeholder="${esc(S.placeholder)}" autocomplete="off" enterkeyhint="send" aria-label="${esc(S.placeholder)}"><button type="button" id="chat-send" class="chat-send chat-btn-hidden" aria-label="Send question">➤</button><button type="button" id="chat-mic" class="chat-mic" aria-label="${esc(S.micHint)}" aria-pressed="false">🎤</button></div><div class="chat-voice-status"><span id="chat-voice-status" role="status">${esc(S.micHint)}</span><button type="button" id="chat-stop-voice" class="chat-stop hidden">■ Stop</button></div><div class="chat-reply-voice"><button type="button" id="chat-reply-voice" aria-pressed="${chatVoiceReply?'true':'false'}">${esc(chatVoiceReply?S.replyVoiceOn:S.replyVoiceOff)}</button><button type="button" id="chat-clear" class="chat-clear-btn">${esc(S.clearChat||'🗑 Chat Clear')}</button></div></div>`;let rc=holder.closest('.reader-content');if(rc)rc.classList.add('chat-mode');let wrapEl=holder.querySelector('.chat-composer-wrap'),pageEl=document.querySelector('.reader-page');if(wrapEl&&pageEl){let oldWrap=pageEl.querySelector(':scope > .chat-composer-wrap');if(oldWrap&&oldWrap!==wrapEl)oldWrap.remove();pageEl.insertBefore(wrapEl,pageEl.querySelector('.reader-tabs'))}bindChatAsk(c,messages,lang);if(live&&rc)requestAnimationFrame(()=>{rc.scrollTop=rc.scrollHeight})}).catch(e=>{holder.innerHTML=`<div class="error">${esc(e.message)}</div>`})}
 let quizAutoTimer=null;function clearQuizAuto(){if(quizAutoTimer){clearTimeout(quizAutoTimer);quizAutoTimer=null}if(quizSession)quizSession.autoPending=false}function quizFurthest(session){if(!session||!session.questions?.length)return 0;return Math.max(session.index||0,Math.min(session.questions.length-1,session.furthest??session.index??0))}function quizAnswer(letter){let session=quizSession;if(!session||session.phase!=='quiz'||session.autoPending)return;let idx=session.index;if(idx<0||idx>=session.questions.length)return;session.answers[idx]=letter;session.furthest=Math.max(quizFurthest(session),idx);render();if(idx>=session.questions.length-1)return;session.autoPending=true;quizAutoTimer=setTimeout(()=>{quizAutoTimer=null;if(quizSession!==session||session.phase!=='quiz')return;session.autoPending=false;if(session.index!==idx)return;session.index=Math.min(idx+1,session.questions.length-1);session.furthest=Math.max(quizFurthest(session),session.index);render()},1000)}function quizMove(delta){let session=quizSession;if(!session||session.phase!=='quiz')return;clearQuizAuto();let next=delta<0?Math.max(0,session.index-1):Math.min(quizFurthest(session),session.index+1);if(next!==session.index){session.index=next;render()}}function mcqViewer(c){let data=loadedData[c.id];if(!(data instanceof Blob))return `<div class="statusbar" id="load-status">${loadingBox(c)}</div>`;if(!quizSession||quizSession.contentId!==c.id||quizSession.ownerId!==c.ownerId)return `<div class="mcq-intro"><div class="quiz-emoji">🧠</div><h3>${esc(c.title)}</h3><p class="muted">${esc(c._questionCount||'')} question set · Select an answer for each question, then finish to save your result.</p><button class="btn success" data-action="quiz-start" data-id="${esc(c.id)}">Start Quiz</button></div>`;let qs=quizSession.questions;if(quizSession.phase==='result')return quizResultView();if(quizSession.phase==='review')return quizReviewView();let idx=quizSession.index,q=qs[idx],sel=quizSession.answers[idx],options=q.options.map((x,i)=>{let letter='ABCD'[i],feedback=sel?(letter===q.correct?' correct':letter===sel?' wrong':''):'';return `<button class="option${sel===letter?' selected':''}${feedback}" data-action="quiz-answer" data-letter="${letter}" aria-pressed="${sel===letter}"><span class="letter">${letter}</span><span>${esc(x)}</span></button>`}).join(''),explanation=sel?`<div class="mcq-explanation" role="status"><strong>Correct answer: ${esc(q.correct)}. ${esc(q.options['ABCD'.indexOf(q.correct)])}</strong><p>${esc(q.explanation||'No explanation provided.')}</p></div>`:'';return `<div class="question-card"><div class="question-progress">Question ${idx+1} of ${qs.length} · ${quizSession.answers.filter(x=>x!==null).length} answered</div><div class="question-text">${esc(q.question)}</div><div class="option-list">${options}</div>${explanation}</div><div class="button-row"><button class="btn secondary" data-action="quiz-prev" ${idx===0?'disabled':''}>Previous</button>${idx<quizFurthest(quizSession)?'<button class="btn secondary" data-action="quiz-next">Next</button>':''}<button class="btn success" data-action="quiz-finish">Finish Quiz</button></div>`}
 async function quizStart(id){let c=state.contents.find(x=>x.id===id);if(!c)return;if(!loadedData[id]){await ensureLoaded(c);if(!loadedData[id])return}try{let qs=await readJsonContent(c);c._questionCount=qs.length;clearQuizAuto();quizSession={ownerId:c.ownerId,contentId:c.id,questions:qs,answers:Array(qs.length).fill(null),index:0,furthest:0,autoPending:false,phase:'quiz'};render()}catch(e){toast(`Could not start quiz: ${e.message}`)}}
 function categoryFor(p){if(p<30)return'high';if(p<50)return'risk';if(p<70)return'moderate';return'good'}
