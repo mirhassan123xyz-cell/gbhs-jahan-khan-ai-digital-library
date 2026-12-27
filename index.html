@@ -1248,6 +1248,7 @@ let chatLiveThreads={},chatRecognition=null,chatRecording=false,chatToggleTalk=f
 let chatVoiceReply=true,chatEntrySeq=0,chatVoiceAudio=null,chatVoicePlayBtn=null;
 let chatTts={token:0,btn:null,label:'',uid:null,mode:''};
 let chatOnlineAudio=null;
+let chatEdgeSockets=[];
 const CHAT_STOP=new Set(('the a an is are was were what why how when where which who whom whose do does did can could should would please tell me about of in on at to for and or with from by it its this that these those i you he she we they my your his her our their am be been being have has had will shall may might there here any some all each kya hai hain tha thi thay ka ki ke ko mein me se par per aur ya bhi nahi nahin mujhe muje aap ap tum ye yeh wo woh is us in un kaun kab kahan kaha kyun kyu kaise kesay kitna kitni batao bataein batayen samjhao کیا ہے ہیں تھا تھی تھے کا کی کے کو میں سے پر اور یا بھی نہیں مجھے آپ تم یہ وہ اس کون کب کہاں کیوں کیسے کتنا بتاؤ بتائیں سمجھاؤ ڇا آهي آهن هو هئي جو جي جا کي ۾ کان تي ۽ يا به نه مون اوهان تون هي ڪير ڪڏهن ڪٿي ڇو ڪيئن ڪيترو ٻڌايو سمجهايو').split(/\s+/));
 function chatStrings(lang){
  if(lang==='sd')return{heading:'چيٽ بوٽ کان سوال پڇو',help:'ٽائيپ ڪري سوال پڇو ته جواب ٽائيپ ۾ ملندو. يا مائڪ دٻايو، ڳالهايو، Stop دٻايو — ٽيڪسٽ ڏسي ٺيڪ ڪريو، پوءِ Send دٻايو ته ٽيڪسٽ چيٽ ۾ پيسٽ ٿي ويندو ۽ جواب آواز ۾ به ٻڌايو ويندو. جواب هن ٽاپڪ جي اپلوڊ ٿيل JSON فائل مان ملندو.',placeholder:'Message…',micHint:'مائڪ دٻايو، ڳالهايو، Stop دٻايو — پوءِ Send سان ٽيڪسٽ چيٽ ۾ ويندو',listening:'🎙️ رڪارڊنگ هلي رهي آهي… بند ڪرڻ لاءِ Stop (⏹) دٻايو',recPlaceholder:'ڳالهايو… توهان جو آواز هتي لکيو ويندو',tapStop:'🎙️ رڪارڊنگ هلي رهي آهي… بند ڪرڻ لاءِ Stop (⏹) دٻايو',speaking:'🔊 جواب ٻڌايو پيو وڃي… بند ڪرڻ لاءِ Stop دٻايو',noVoice:'هن برائوزر ۾ آواز ٻڌڻ جي سهولت ناهي. Chrome ۾ کوليو، يا ٽائيپ ڪري سوال پڇو.',micDenied:'مائڪ جي اجازت نه ملي. برائوزر ۾ مائڪ Allow ڪريو، يا ٽائيپ ڪري سوال پڇو.',noSpeech:'آواز ٻڌڻ ۾ نه آيو. مائڪ دٻائي ٻيهر ڳالهايو، يا ٽائيپ ڪري سوال پڇو.',voiceFail:'آواز سمجهه ۾ نه آيو. ٻيهر ڳالهايو يا ٽائيپ ڪري سوال پڇو.',noSpeechOut:'هي ڊوائيس جواب آواز ۾ ٻڌائي نه سگهي؛ جواب مٿي ٽائيپ ۾ ڏنو ويو آهي.',noFileNotice:'هن ٽاپڪ جي چيٽ JSON فائل اڃا اپلوڊ ناهي ٿي. هيٺ ٽائيپ يا آواز سان سوال موڪلي سگهو ٿا — جواب استاد جي لائبريري ۾ چيٽ فائل اپلوڊ ڪرڻ کان پوءِ ملندو.',noFileAnswer:'هن ٽاپڪ جي چيٽ JSON فائل اڃا اپلوڊ ناهي ٿي، تنهن ڪري مان ان مان جواب نٿو ڏئي سگهان. مهرباني ڪري استاد کي چئو ته لائبريري ۾ چيٽ فائل اپلوڊ ڪري.',replyVoiceOn:'🔊 جواب آواز ۾: آن',replyVoiceOff:'🔇 جواب آواز ۾: آف',listen:'ٻڌو',stopListen:'روڪيو',voiceAuto:'آواز: آٽو (سڀ کان قدرتي)',voiceNoText:'آواز چيٽ ۾ موڪليو ويو آهي، پر لفظ لکجي نه سگهيا. ٽائيپ ڪري سوال پڇو يا ٻيهر ڳالهايو.',stopping:'⏹ رڪارڊنگ بند ٿي رهي آهي…',stoppedSend:'⏹ رڪارڊنگ بند ٿي وئي. هاڻي Send (➤) دٻايو — ٽيڪسٽ چيٽ ۾ پيسٽ ٿي ويندو.',saved:'محفوظ ٿيل چيٽ',chips:'سوال تي ٽيپ ڪريو، يا پنهنجو سوال پڇو:'};
@@ -1979,6 +1980,7 @@ function chatTtsResetUi(){
 function chatStopSpeaking(statusText){
  chatTts.token++;speechActive=false;
  if(chatOnlineAudio){try{chatOnlineAudio.pause()}catch(e){}chatOnlineAudio=null}
+ chatEdgeSockets.slice().forEach(function(ws){try{ws.close()}catch(e){}});chatEdgeSockets.length=0;
  try{if(window.speechSynthesis)window.speechSynthesis.cancel()}catch(e){}
  chatTtsResetUi();
  if(statusText!==undefined)chatSetStatus(statusText);
@@ -2038,28 +2040,202 @@ function chatRunSpeech(items,lang,btn,stopLabel,mode,onBoundary){
  applyPick();
  // Natural Pakistani Urdu voice first (online), device voice only as
  // fallback when there is no internet or the online voice fails.
+ // NOTE: the old translate.google.com address now returns 404, so
+ // Listen was tapped, the audio errored, the device fallback (often
+ // no Urdu voice inside the app WebView) ended at once and the button
+ // went straight back off without reading the reply. The
+ // translate.googleapis.com client=gtx address is the working one and
+ // returns a natural Urdu voice for ur / sd / en text.
  let onlineLang=lang==='sd'?'sd':(/[\u0600-\u06FF]/.test(fullText)||lang==='ur')?'ur':'en';
+ // The online voice accepts at most about 200 characters per request;
+ // split any longer piece at a word boundary so no part of the reply
+ // is cut off while reading.
+ let onlineItems=[];
+ items.forEach(function(it){
+  let rest=String(it.text||'').trim();
+  while(rest.length>180){let cut=rest.lastIndexOf(' ',180);if(cut<60)cut=180;onlineItems.push({text:rest.slice(0,cut).trim(),index:it.index});rest=rest.slice(cut).trim()}
+  if(rest)onlineItems.push({text:rest,index:it.index});
+ });
+ let deviceStarted=false,romanConverted=false,onlineTimedOut=false,preloadedAudio=null;
  function deviceStart(){
-  if(token!==chatTts.token)return;
+  if(token!==chatTts.token||deviceStarted)return;
+  deviceStarted=true;
   if(!window.speechSynthesis){finish(false);return}
-  if(!pick.voices||!pick.voice){setTimeout(function(){if(token!==chatTts.token)return;pick=chatPickVoice(fullText,lang);applyPick();next()},350)}
-  else next();
+  function begin(){
+   if(token!==chatTts.token)return;
+   // No Urdu/Sindhi voice on this phone: an English/Hindi voice cannot
+   // read Urdu script (it stays silent and Listen switches off), so
+   // speak the same reply in Roman Urdu, which those voices pronounce
+   // clearly. The chat text itself is unchanged.
+   if(!romanConverted&&mode!=='readaloud'&&lang!=='sd'&&/[\u0600-\u06FF]/.test(fullText)&&!(pick.voice&&/^(ur|sd)/i.test(String(pick.voice.lang||'')))){
+    romanConverted=true;
+    items=items.map(function(it){return{text:chatRomanUrduPlain(it.text).replace(/۔/g,'.').replace(/،/g,',').replace(/؟/g,'?'),index:it.index}});
+    fullText=items.map(function(it){return it.text}).join(' ');
+    pick=chatPickVoice(fullText,lang==='en'?'ur':lang);applyPick();
+   }
+   i=0;next();
+  }
+  if(!pick.voices||!pick.voice){setTimeout(function(){if(token!==chatTts.token)return;pick=chatPickVoice(fullText,lang);applyPick();begin()},350)}
+  else begin();
  }
- function playOnline(idx){
-  if(token!==chatTts.token)return;
-  if(idx>=items.length){finish(true);return}
-  let item=items[idx],chunk=String(item.text||'').slice(0,180);
-  if(!chunk){playOnline(idx+1);return}
-  let audio=new Audio('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl='+onlineLang+'&q='+encodeURIComponent(chunk));
-  chatOnlineAudio=audio;audio.playbackRate=0.95;
-  audio.onplaying=function(){started=true;if(onBoundary)onBoundary(item,{name:'word',charIndex:0})};
-  audio.onended=function(){if(token===chatTts.token)playOnline(idx+1)};
-  audio.onerror=function(){if(token!==chatTts.token)return;if(!started&&idx===0)deviceStart();else if(idx+1<items.length)playOnline(idx+1);else finish(started)};
-  let pr=audio.play();
-  if(pr&&pr.catch)pr.catch(function(){if(token===chatTts.token&&!started&&idx===0)deviceStart()});
+ function onlineAudioFor(item){
+  let chunk=String(item.text||'').trim();
+  let audio=new Audio('https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl='+onlineLang+'&total=1&idx=0&textlen='+chunk.length+'&q='+encodeURIComponent(chunk));
+  audio.preload='auto';
+  return audio;
  }
- if(typeof navigator==='undefined'||navigator.onLine!==false)playOnline(0);else deviceStart();
- setTimeout(function(){if(token===chatTts.token&&!started)finish(false)},12000);
+ function playGoogle(idx,prepared){
+  if(token!==chatTts.token||onlineTimedOut)return;
+  if(idx>=onlineItems.length){finish(true);return}
+  let item=onlineItems[idx];
+  if(!String(item.text||'').trim()){playGoogle(idx+1,null);return}
+  let audio=prepared||onlineAudioFor(item),failed=false;
+  chatOnlineAudio=audio;
+  try{audio.playbackRate=1}catch(e){}
+  function fail(){
+   if(failed||onlineTimedOut||token!==chatTts.token)return;failed=true;
+   // First piece failed before any sound: read the whole reply with
+   // the device voice instead of switching Listen off.
+   if(!started&&idx===0){deviceStart();return}
+   if(idx+1<onlineItems.length)playGoogle(idx+1,null);else finish(started);
+  }
+  audio.onplaying=function(){
+   if(token!==chatTts.token)return;
+   if(onlineTimedOut){try{audio.pause()}catch(e){}return}
+   started=true;if(onBoundary)onBoundary(item,{name:'word',charIndex:0});
+   // Load the next sentence while this one plays, so the reply reads
+   // continuously in the natural voice without long gaps.
+   if(idx+1<onlineItems.length&&!preloadedAudio){try{preloadedAudio=onlineAudioFor(onlineItems[idx+1])}catch(e){preloadedAudio=null}}
+  };
+  audio.onended=function(){
+   if(token!==chatTts.token||failed||onlineTimedOut)return;
+   let nxt=preloadedAudio;preloadedAudio=null;playGoogle(idx+1,nxt);
+  };
+  audio.onerror=fail;
+  let pr=null;
+  try{pr=audio.play()}catch(e){fail();return}
+  if(pr&&pr.catch)pr.catch(fail);
+ }
+ // ---- Free AI natural voice for every user ----
+ // Microsoft Edge read-aloud neural voices are free, need no key and
+ // no credit, and ur-PK-AsadNeural speaks Pakistani Urdu like a real
+ // person (the Gemini/ElevenLabs class of voice). Every student gets
+ // this same voice on every phone, because it does not depend on the
+ // voices installed on the device. If that service cannot be reached
+ // on a network, Listen falls back at once to the Google natural
+ // Urdu voice above, and then to the device voice — it never just
+ // switches off. Sindhi has no Edge neural voice, so Sindhi replies
+ // use the Google Sindhi voice directly.
+ let edgeVoice=onlineLang==='ur'?'ur-PK-AsadNeural':onlineLang==='en'?'en-IN-PrabhatNeural':null;
+ function edgeRequestId(){
+  try{if(window.crypto&&crypto.randomUUID)return crypto.randomUUID().replace(/-/g,'')}catch(e){}
+  let s='';for(let k=0;k<32;k++)s+='0123456789abcdef'[Math.floor(Math.random()*16)];return s;
+ }
+ function edgeSecMsGec(){
+  // Token the Edge read-aloud service expects: SHA-256 of the current
+  // time (Windows ticks, rounded to 5 minutes) plus its public token.
+  if(!window.crypto||!crypto.subtle||!crypto.subtle.digest||typeof TextEncoder==='undefined')return Promise.resolve(null);
+  let ticks=(Date.now()/1000+11644473600)*1e7;
+  ticks-=ticks%3000000000;
+  let str=Math.floor(ticks).toString()+'6A5AA1D4EAFF4E9FB37E23D68491D6F4';
+  return crypto.subtle.digest('SHA-256',new TextEncoder().encode(str)).then(function(buf){
+   return Array.prototype.map.call(new Uint8Array(buf),function(b){return ('0'+b.toString(16)).slice(-2)}).join('').toUpperCase();
+  }).catch(function(){return null});
+ }
+ function synthEdge(item,timeoutMs){
+  return new Promise(function(resolve){
+   let done=false,ws=null,parts=[];
+   function settle(blob){
+    if(done)return;done=true;clearTimeout(timer);
+    if(ws){let ix=chatEdgeSockets.indexOf(ws);if(ix>=0)chatEdgeSockets.splice(ix,1);try{ws.close()}catch(e){}}
+    resolve(blob&&blob.size>800?blob:null);
+   }
+   let timer=setTimeout(function(){settle(null)},timeoutMs);
+   edgeSecMsGec().then(function(gec){
+    if(done)return;
+    if(!gec||typeof WebSocket==='undefined'){settle(null);return}
+    let url='wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=6A5AA1D4EAFF4E9FB37E23D68491D6F4&Sec-MS-GEC='+gec+'&Sec-MS-GEC-Version=1-130.0.2849.68';
+    try{ws=new WebSocket(url)}catch(e){settle(null);return}
+    chatEdgeSockets.push(ws);
+    try{ws.binaryType='arraybuffer'}catch(e){}
+    ws.onopen=function(){
+     let ts=new Date().toISOString();
+     try{
+      ws.send('X-Timestamp:'+ts+'\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n'+JSON.stringify({context:{synthesis:{audio:{metadataoptions:{sentenceBoundaryEnabled:'false',wordBoundaryEnabled:'false'},outputFormat:'audio-24khz-48kbitrate-mono-mp3'}}}}));
+      let text=String(item.text||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      let ssml="<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='"+(onlineLang==='ur'?'ur-PK':'en-IN')+"'><voice name='"+edgeVoice+"'><prosody pitch='+0Hz' rate='-4%' volume='+0%'>"+text+'</prosody></voice></speak>';
+      ws.send('X-RequestId:'+edgeRequestId()+'\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:'+ts+'Z\r\nPath:ssml\r\n\r\n'+ssml);
+     }catch(e){settle(null)}
+    };
+    ws.onmessage=function(ev){
+     if(typeof ev.data==='string'){
+      if(ev.data.indexOf('Path:turn.end')>=0)settle(parts.length?new Blob(parts,{type:'audio/mpeg'}):null);
+      return;
+     }
+     try{
+      let buf=new Uint8Array(ev.data);
+      if(buf.length<3)return;
+      let headerLen=(buf[0]<<8)|buf[1];
+      let header=new TextDecoder().decode(buf.slice(2,2+headerLen));
+      if(header.indexOf('Path:audio')>=0&&buf.length>2+headerLen)parts.push(buf.slice(2+headerLen));
+     }catch(e){}
+    };
+    ws.onerror=function(){settle(parts.length?new Blob(parts,{type:'audio/mpeg'}):null)};
+    ws.onclose=function(){settle(parts.length?new Blob(parts,{type:'audio/mpeg'}):null)};
+   }).catch(function(){settle(null)});
+  });
+ }
+ function playEdge(idx,prefetched){
+  if(token!==chatTts.token||onlineTimedOut)return;
+  if(idx>=onlineItems.length){finish(true);return}
+  let item=onlineItems[idx];
+  if(!String(item.text||'').trim()){playEdge(idx+1,null);return}
+  let pending=prefetched||synthEdge(item,idx===0?5000:9000);
+  pending.then(function(blob){
+   if(token!==chatTts.token||onlineTimedOut)return;
+   if(!blob){playGoogle(idx,null);return}
+   let objectUrl=null;
+   try{objectUrl=URL.createObjectURL(blob)}catch(e){playGoogle(idx,null);return}
+   let audio=new Audio(objectUrl),failed=false,nextPending=null;
+   chatOnlineAudio=audio;
+   function cleanup(){try{URL.revokeObjectURL(objectUrl)}catch(e){}}
+   function fail(){
+    if(failed||onlineTimedOut||token!==chatTts.token)return;failed=true;cleanup();
+    if(!started&&idx===0){playGoogle(0,null);return}
+    if(idx+1<onlineItems.length)playGoogle(idx+1,null);else finish(started);
+   }
+   audio.onplaying=function(){
+    if(token!==chatTts.token)return;
+    if(onlineTimedOut){try{audio.pause()}catch(e){}cleanup();return}
+    started=true;if(onBoundary)onBoundary(item,{name:'word',charIndex:0});
+    // Make the next sentence in the same natural voice while this
+    // one plays, so the whole reply reads without a break.
+    if(idx+1<onlineItems.length&&!nextPending)nextPending=synthEdge(onlineItems[idx+1],9000);
+   };
+   audio.onended=function(){
+    cleanup();
+    if(token!==chatTts.token||failed||onlineTimedOut)return;
+    playEdge(idx+1,nextPending);
+   };
+   audio.onerror=fail;
+   let pr=null;
+   try{pr=audio.play()}catch(e){fail();return}
+   if(pr&&pr.catch)pr.catch(fail);
+  }).catch(function(){if(token===chatTts.token&&!onlineTimedOut)playGoogle(idx,null)});
+ }
+ if(typeof navigator!=='undefined'&&navigator.onLine===false)deviceStart();
+ else if(edgeVoice)playEdge(0,null);
+ else playGoogle(0,null);
+ setTimeout(function(){
+  if(token!==chatTts.token||started)return;
+  // Nothing has sounded yet (very slow network or no working voice):
+  // stop the pending online audio so it cannot start later on its own,
+  // then try the device voice once before giving up.
+  onlineTimedOut=true;preloadedAudio=null;
+  if(chatOnlineAudio){try{chatOnlineAudio.pause()}catch(e){}chatOnlineAudio=null}
+  if(!deviceStarted)deviceStart();
+  else{try{if(window.speechSynthesis)window.speechSynthesis.cancel()}catch(e){}finish(false)}
+ },12000);
 }
 function chatSpeakText(text,lang,btn,uid){
  let S=chatStrings(lang);
